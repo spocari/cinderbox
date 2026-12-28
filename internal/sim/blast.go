@@ -1,0 +1,252 @@
+package sim
+
+import (
+	"cmp"
+	"math"
+	"slices"
+)
+
+// pending is a blast set off by a reaction, for the next step.
+type pending struct{ x, y, z, power int }
+
+// blastsPerStep keeps a powder store from going off in one long step.
+const blastsPerStep = 6
+
+func (w *World) stepBlasts() {
+	n := min(len(w.blasts), blastsPerStep)
+	for _, b := range w.blasts[:n] {
+		w.Blast(b.x, b.y, b.z, b.power, w.Rules.Blast)
+	}
+	w.blasts = append(w.blasts[:0], w.blasts[n:]...)
+}
+
+// Shape is what a blast does with what it breaks.
+type Shape struct {
+	Throw  Chance // of a broken voxel to fly off as debris
+	Fill   Mat    // what may be left in its place
+	FillP  Chance
+	Gentle bool // only push: break nothing solid
+}
+
+// shellCell is a voxel of a blast's ball and the one it is behind.
+type shellCell struct {
+	x, y, z int16
+	from    int32 // index into the energy array
+	at      int32
+	step    int32 // distance from there, in tenths
+}
+
+// shell lists a ball's voxels from the middle outwards.
+func (w *World) shell(r int) []shellCell {
+	if s, ok := w.shells[r]; ok {
+		return s
+	}
+	n := 2*r + 1
+	at := func(x, y, z int) int32 { return int32(x + r + n*(y+r+n*(z+r))) }
+	var s []shellCell
+	for z := -r; z <= r; z++ {
+		for y := -r; y <= r; y++ {
+			for x := -r; x <= r; x++ {
+				d := math.Sqrt(float64(x*x + y*y + z*z))
+				if d > float64(r)+0.3 || d == 0 {
+					continue
+				}
+				// The one before it on the way out: one voxel back along
+				// the longest side.
+				k := float64(max(max(x, -x), y, -y, z, -z))
+				back := func(v int) int { return v - int(math.Round(float64(v)/k)) }
+				px, py, pz := back(x), back(y), back(z)
+				if k > 1 {
+					f := (k - 1) / k
+					px, py, pz = int(math.Round(float64(x)*f)), int(math.Round(float64(y)*f)), int(math.Round(float64(z)*f))
+				}
+				pd := math.Sqrt(float64(px*px + py*py + pz*pz))
+				s = append(s, shellCell{int16(x), int16(y), int16(z), at(px, py, pz), at(x, y, z), int32(math.Round((d - pd) * 10))})
+			}
+		}
+	}
+	key := func(c shellCell) int { x, y, z := int(c.x), int(c.y), int(c.z); return max(x, -x, y, -y, z, -z) }
+	slices.SortStableFunc(s, func(a, b shellCell) int { return cmp.Compare(key(a), key(b)) })
+	w.shells[r] = s
+	return s
+}
+
+// MaxBlast is the greatest power a blast can have.
+const MaxBlast = 28
+
+// Blast breaks what is around a place. Power is how many voxels it reaches
+// through air; each voxel broken costs its hardness, so rock shields what is
+// behind it.
+func (w *World) Blast(x, y, z, power int, how Shape) {
+	power = min(power, MaxBlast)
+	if power <= 0 {
+		return
+	}
+	w.event(Event{Kind: EvBlast, Power: power, X: x, Y: y, Z: z})
+	n := 2*power + 1
+	if len(w.reach) < n*n*n {
+		w.reach = make([]int32, n*n*n)
+	}
+	mid := power + n*(power+n*power)
+	w.reach[mid] = int32(power * 10)
+	w.blow(x, y, z, 0, 0, 1, power, power*10, how)
+	for _, s := range w.shell(power) {
+		e := w.reach[s.from] - s.step
+		if e > 0 {
+			e = int32(w.blow(x+int(s.x), y+int(s.y), z+int(s.z), int(s.x), int(s.y), int(s.z), power, int(e), how))
+		}
+		w.reach[s.at] = e
+	}
+}
+
+// blow lets a blast with energy e, in tenths, at one voxel. It gives the
+// energy left.
+func (w *World) blow(x, y, z, dx, dy, dz, power, e int, how Shape) int {
+	c := w.find(x, y)
+	if c == w.wall || z <= 0 || z >= Height {
+		return 0
+	}
+	lx, ly := x&chunkMask, y&chunkMask
+	v := c.cells[Index(x, y, z)]
+	m := &w.Rules.Materials[v.Mat()]
+	switch m.Kind {
+	case Empty, Gas:
+		if how.FillP > 0 && w.roll(how.FillP) {
+			c.put(lx, ly, z, w.fresh(how.Fill))
+		}
+		return e
+	case Solid:
+		cost := int(m.Hardness)
+		if how.Gentle {
+			return 0
+		}
+		if cost > e {
+			// Not enough to break it. Some of the face comes loose.
+			if cost < 65535 && w.Rand()&3 == 0 && e*2 > cost {
+				c.put(lx, ly, z, Cell(m.Breaks)|w.stamp|v&tintMask)
+			}
+			return 0
+		}
+		e -= cost
+	default:
+		e -= max(2, int(m.Hardness))
+	}
+	// Debris flies outwards, the faster the closer, and always a bit up.
+	loose := v
+	if m.Kind == Solid {
+		loose = Cell(m.Breaks) | v&tintMask
+	}
+	throw := how.Throw
+	if m.Kind == Liquid {
+		throw = Always // water is never lost
+	}
+	switch {
+	case w.roll(throw) && w.launch(x, y, z, dx, dy, dz, power, max(e, 10), loose):
+		c.put(lx, ly, z, 0)
+	case m.Kind == Liquid:
+	case how.FillP > 0 && w.roll(how.FillP):
+		c.put(lx, ly, z, w.fresh(how.Fill))
+	default:
+		c.put(lx, ly, z, 0)
+	}
+	return e
+}
+
+// Debris is a voxel in flight. Places and speeds are in 1/65536 of a voxel.
+type Debris struct {
+	X, Y, Z    int64
+	vx, vy, vz int64
+	Cell       Cell
+}
+
+// MaxDebris is how many voxels can fly at once.
+const MaxDebris = 4000
+
+const (
+	one     = 1 << 16
+	gravity = one / 14 // a step, each step
+)
+
+func (w *World) launch(x, y, z, dx, dy, dz, power, e int, c Cell) bool {
+	if len(w.debris) >= MaxDebris {
+		return false
+	}
+	d := int(math.Sqrt(float64(dx*dx+dy*dy+dz*dz))) + 1
+	speed := int(one) * e / 90 // of a voxel a step
+	jitter := func() int { return w.RandN(one/2) - one/4 }
+	w.debris = append(w.debris, Debris{
+		X: int64(x*one + one/2), Y: int64(y*one + one/2), Z: int64(z*one + one/2),
+		vx: int64(speed*dx/d + jitter()), vy: int64(speed*dy/d + jitter()),
+		vz:   int64(max(speed*dz/d, 0) + one/2 + jitter() + power*one/40),
+		Cell: c,
+	})
+	return true
+}
+
+// Throw sends a voxel of a material flying. Speeds are in voxels a step.
+func (w *World) Throw(x, y, z, vx, vy, vz float64, m Mat) bool {
+	if len(w.debris) >= MaxDebris || !w.In(int(math.Floor(x)), int(math.Floor(y)), int(math.Floor(z))) {
+		return false
+	}
+	f := func(v float64) int64 { return int64(math.Floor(min(max(v, -8), 8) * one)) }
+	at := func(v float64) int64 { return int64(math.Floor(v * one)) }
+	w.debris = append(w.debris, Debris{at(x), at(y), at(z), f(vx), f(vy), f(vz), w.fresh(m)})
+	return true
+}
+
+// Flying is the debris in flight. It is good until the next Step.
+func (w *World) Flying() []Debris { return w.debris }
+
+func (w *World) stepDebris() {
+	kept := w.debris[:0]
+	for _, d := range w.debris {
+		if w.fly(&d) {
+			kept = append(kept, d)
+		}
+	}
+	w.debris = kept
+}
+
+// fly moves one voxel of debris; false once it has landed or is gone.
+func (w *World) fly(d *Debris) bool {
+	d.vz = max(d.vz-gravity, -4*one)
+	n := max(d.vx, -d.vx, d.vy, -d.vy, d.vz, -d.vz)/one + 1
+	x, y, z := int(d.X>>16), int(d.Y>>16), int(d.Z>>16)
+	for range n {
+		d.X += d.vx / n
+		d.Y += d.vy / n
+		d.Z += d.vz / n
+		nx, ny, nz := int(d.X>>16), int(d.Y>>16), int(d.Z>>16)
+		if nx == x && ny == y && nz == z {
+			continue
+		}
+		if w.find(nx, ny) == w.wall {
+			return false // out of the part of the world that is loaded
+		}
+		if nz < Height { // above the top it still comes down
+			if k := w.Rules.Materials[w.Get(nx, ny, nz).Mat()].Kind; k != Empty && k != Gas {
+				return w.land(x, y, z, d)
+			}
+		}
+		x, y, z = nx, ny, nz
+	}
+	return true
+}
+
+// land puts debris down in the last free place it passed, or the first
+// above it.
+func (w *World) land(x, y, z int, d *Debris) bool {
+	c := w.find(x, y)
+	for ; z < Height; z++ {
+		if k := w.Rules.Materials[w.Get(x, y, z).Mat()].Kind; k == Empty || k == Gas {
+			v := d.Cell&^stampMask | w.stamp
+			if m := &w.Rules.Materials[v.Mat()]; m.Kind == Liquid {
+				v = v.withAux(m.Wander<<2 | uint8(w.Rand()&3))
+			}
+			c.put(x&chunkMask, y&chunkMask, z, v)
+			w.event(Event{Kind: EvLand, Mat: v.Mat(), X: x, Y: y, Z: z})
+			return false
+		}
+	}
+	return false
+}
