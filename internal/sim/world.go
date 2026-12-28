@@ -133,7 +133,9 @@ type World struct {
 	blasts []pending
 	events []Event
 
-	reach  []int32 // a blast's energy, voxel by voxel
+	fronts []*front  // great blasts under way
+	room   [][]int32 // for the next ones
+	reach  []int32   // a blast's energy, voxel by voxel
 	shells map[int][]shellCell
 
 	// Counts for whoever measures.
@@ -489,7 +491,7 @@ func (w *World) Asleep() bool {
 			return false
 		}
 	}
-	return len(w.debris) == 0 && len(w.blasts) == 0
+	return len(w.debris) == 0 && len(w.blasts) == 0 && len(w.fronts) == 0
 }
 
 // TakeDrawn gives the layers, one bit each, that look different since it

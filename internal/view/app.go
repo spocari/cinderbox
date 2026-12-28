@@ -241,6 +241,7 @@ type play struct {
 	to     [3]float64
 	half   bool // between two steps
 	flash  []flash
+	shake  float64 // how far the picture shakes, in pixels
 	saved  int
 	ticks  int
 	simMS  float64
@@ -370,10 +371,22 @@ func (p *play) update() {
 		}
 	}
 	n := len(p.a.engine.Spells)
-	for i := range min(n, 10) {
-		if hit(ebiten.KeyDigit0 + ebiten.Key((i+1)%10)) {
-			p.pick = i
+	// The digits pick in the row the picked spell is in, X goes to the next.
+	for k, r := 0, rows(p.a.engine.Spells); k < len(r); k++ {
+		at := slices.Index(r[k], p.pick)
+		if at < 0 {
+			continue
 		}
+		for i := range min(len(r[k]), 10) {
+			if hit(ebiten.KeyDigit0 + ebiten.Key((i+1)%10)) {
+				p.pick = r[k][i]
+			}
+		}
+		if hit(ebiten.KeyX) {
+			next := r[(k+1)%len(r)]
+			p.pick = next[min(at, len(next)-1)]
+		}
+		break
 	}
 	if _, w := ebiten.Wheel(); w != 0 && n > 0 {
 		d := 1
@@ -432,6 +445,9 @@ func (p *play) update() {
 		}
 	}
 	p.flash = keep
+	if p.shake *= 0.94; p.shake < 0.5 {
+		p.shake = 0
+	}
 	p.a.snd.music(true)
 	if p.ticks-p.saved > 60*10 {
 		p.saved = p.ticks
@@ -450,6 +466,9 @@ func (p *play) events() {
 			if len(p.flash) < 40 {
 				p.flash = append(p.flash, flash{e.X, e.Y, e.Z, e.Size, 0, e.Color})
 			}
+		case game.Shake:
+			d := math.Hypot(math.Hypot(e.X-p.cam.x, e.Y-p.cam.y), e.Z-p.cam.z)
+			p.shake = max(p.shake, min(9, e.Size/12)*(1-d/max(e.Size, 1)))
 		case game.Say:
 			p.a.say(e.Name)
 		}
@@ -497,6 +516,10 @@ func (p *play) draw(dst *ebiten.Image) {
 	t := time.Now()
 	dst.Fill(sky)
 	p.cam.set(p.a.w, p.a.h) // the window may have changed since the last Update
+	calm := p.cam
+	t1 := float64(p.ticks)
+	p.cam.w += 2 * int(p.shake*math.Sin(t1*1.9))
+	p.cam.h += 2 * int(p.shake*0.7*math.Sin(t1*2.7+1))
 	p.sort()
 	for z := range sim.Height {
 		p.land.drawLayer(dst, &p.cam, p.parts, z)
@@ -506,6 +529,7 @@ func (p *play) draw(dst *ebiten.Image) {
 	p.drawLight(dst)
 	p.drawOutlines(dst)
 	p.drawAim(dst)
+	p.cam = calm
 	p.hud.draw(dst)
 	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1
 }

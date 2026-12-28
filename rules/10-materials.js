@@ -139,3 +139,11 @@ material("steam", {
 	kind: "gas", density: 1, move: 0.7, alpha: 0.28, decay: 0.012, into: "air", or: "water", orChance: 0.3,
 	colors: ["#e6eef4", "#d8e4ec"],
 });
+material("ash cloud", {
+	kind: "gas", density: 2, move: 0.12, alpha: 0.8, decay: 0.009, into: "air", or: "smoke", orChance: 0.5,
+	colors: ["#6a625c", "#5a524e", "#7c736b", "#8a7f74"],
+});
+// A bolt of it lasts a few steps.
+material("lightning", {
+	kind: "gas", density: 1, move: 0, glow: 1, decay: 0.15, colors: ["#e8f0ff", "#b8d0ff"],
+});

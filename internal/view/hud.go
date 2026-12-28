@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -23,29 +24,32 @@ const style = `
 `
 
 const hudMarkup = `
-<div id="bar"></div>
+<div id="bars"></div>
 <div id="what"><div id="name" class="lit"></div><div id="hint" class="dim"></div></div>
 <div id="stats" class="box"></div>
 <div id="keys" class="dim">
-	<div>WASD walk, Space jump, F fly, left button casts, wheel or 1-0 picks a spell</div>
+	<div>WASD walk, Space jump, F fly, left button casts</div>
+	<div>Wheel, 1-0 or a click picks a spell, X the other row</div>
 	<div>Right drag turns and tilts the camera, or Q E and R V; C puts it back</div>
 	<div>- = zoom, [ ] cut the view, Esc menu</div>
 </div>`
 
 const hudCSS = style + `
-#bar { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; display: flex; gap: 2px; }
+#bars { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; display: flex; flex-direction: column; gap: 2px; }
+.bar { display: flex; gap: 2px; }
 .slot { width: 28px; height: 28px; padding: 2px; background: var(--box); border: 1px solid var(--line); }
 .slot:hover { border: 1px solid #ffffff; }
 .on { border: 1px solid var(--lit); background: #3a3420; }
-#what { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
+#what { position: absolute; left: 50%; bottom: 72px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
 #keys { position: absolute; left: 6px; top: 6px; pointer-events: none; }
-#stats { position: absolute; left: 6px; top: 54px; padding: 6px; color: var(--text); pointer-events: none; }
+#stats { position: absolute; left: 6px; top: 68px; padding: 6px; color: var(--text); pointer-events: none; }
 .off { display: none; }`
 
 type hud struct {
 	p     *play
 	doc   *ui.Document
 	slots []*ui.Element
+	rows  []*ui.Element
 	help  int // ticks the keys are still shown
 }
 
@@ -55,31 +59,63 @@ func newHUD(p *play) (*hud, error) {
 		return nil, err
 	}
 	h := &hud{p: p, doc: doc, help: 60 * 30}
-	bar := doc.ByID("bar")
+	bars := doc.ByID("bars")
+	rows := rows(p.a.engine.Spells)
+	place := map[int]int{} // of a spell in its row
+	h.rows = make([]*ui.Element, len(rows))
+	for i := range rows { // the first row lowest
+		k := len(rows) - 1 - i
+		h.rows[k] = ui.New("div", "bar")
+		bars.Append(h.rows[k])
+		for n, s := range rows[k] {
+			place[s] = n
+		}
+	}
 	for i, s := range p.a.engine.Spells {
 		e := ui.New("div", "slot")
 		e.Data = i
 		img := icon(&s)
 		num := ""
-		if i < 10 {
-			num = fmt.Sprint((i + 1) % 10)
+		if n := place[i]; n < 10 {
+			num = fmt.Sprint((n + 1) % 10)
 		}
 		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Scale(2, 2)
 			op.GeoM.Translate(float64(r.Min.X), float64(r.Min.Y))
 			dst.DrawImage(img, op)
-			if num != "" {
+			if num != "" && p.pick < len(p.a.engine.Spells) && s.Row == p.a.engine.Spells[p.pick].Row {
 				ui.DrawText(dst, num, r.Max.X-7, r.Min.Y+13, color.NRGBA{0, 0, 0, 255})
 				ui.DrawText(dst, num, r.Max.X-8, r.Min.Y+12, color.NRGBA{255, 255, 255, 255})
 			}
 		}
 		h.slots = append(h.slots, e)
-		bar.Append(e)
+		for k, r := range rows {
+			if slices.Contains(r, i) {
+				h.rows[k].Append(e)
+			}
+		}
 	}
 	h.fill()
 	doc.Update(p.a.w, p.a.h, -1, -1)
 	return h, nil
+}
+
+// rows gives the spells of each row of the bar, by number.
+func rows(all []script.Spell) [][]int {
+	var r [][]int
+	for n := 0; n < 8; n++ {
+		var row []int
+		for i := range all {
+			if min(max(all[i].Row, 0), 7) == n {
+				row = append(row, i)
+			}
+		}
+		if row != nil {
+			r = append(r, row)
+		}
+	}
+	return r
 }
 
 // icon is a spell's picture, from the letters in its script.

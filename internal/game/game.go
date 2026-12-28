@@ -80,7 +80,7 @@ type Event struct {
 	Kind    EventKind
 	Name    string // of a sound; what is said
 	X, Y, Z float64
-	Size    float64 // volume of a sound, radius of a flash
+	Size    float64 // volume of a sound, radius of a flash or a shake
 	Color   uint32
 }
 
@@ -90,6 +90,7 @@ const (
 	Sound EventKind = iota
 	Flash
 	Say
+	Shake
 )
 
 // Scene is what there is to show.
@@ -401,6 +402,10 @@ func (g *Game) Flash(x, y, z, r float64, c uint32) {
 
 func (g *Game) Say(text string) { g.events = append(g.events, Event{Kind: Say, Name: text}) }
 
+func (g *Game) Shake(x, y, z, r float64) {
+	g.events = append(g.events, Event{Kind: Shake, X: x, Y: y, Z: z, Size: r})
+}
+
 // Push throws players away from a place.
 func (g *Game) Push(x, y, z, r, speed float64) {
 	for _, p := range g.players {
@@ -524,8 +529,13 @@ func (g *Game) hear() {
 		case sim.EvBlast:
 			p := float64(e.Power)
 			g.Flash(x, y, z, p*2.4, 0xffc070)
-			g.Push(x, y, z, p*2, p*5)
-			if e.Power >= 7 {
+			g.Push(x, y, z, p*2, min(p*5, 130))
+			if e.Power >= 12 {
+				g.Shake(x, y, z, p*4)
+			}
+			if e.Power > sim.QuickBlast {
+				g.Sound("quake", x, y, z, 3)
+			} else if e.Power >= 7 {
 				g.once("blast", x, y, z, min(1, 0.4+p/20), 2)
 			} else {
 				g.once("pop", x, y, z, 0.6, 2)

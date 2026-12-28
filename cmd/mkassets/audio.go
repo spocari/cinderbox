@@ -180,6 +180,9 @@ func sounds() []sound {
 	return []sound{
 		{"fireball", rush("fireball", 0.5, 500, 2600, 5), []int{0}, 46},
 		{"blast", boom("blast", 1.6, 42, 3), []int{0}, 64},
+		{"quake", boom("quake", 3.2, 27, 1.3), []int{0, x, x, 2, x, x, x, x, -3}, 64},
+		{"thunder", rush("thunder", 2.4, 2600, 120, 1.9), []int{0, x, 4, x, x, x, -5, x, x, x, x, -9}, 60},
+		{"wave", rush("wave", 2.8, 300, 1100, 1.2), []int{0, x, x, x, x, x, x, x, 2}, 46},
 		{"pop", boom("pop", 0.4, 90, 11), []int{0}, 50},
 		{"crumble", rush("crumble", 1.1, 900, 200, 3), []int{0, x, x, 3, x, -4}, 44},
 		{"hiss", rush("hiss", 0.7, 6000, 3000, 5), []int{0}, 24},

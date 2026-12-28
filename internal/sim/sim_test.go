@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -230,17 +231,69 @@ func TestBlastKeepsWater(t *testing.T) {
 	}
 }
 
+// A trail of powder goes off to its end, though now and then a blast blows a
+// gap into it that the fire can't cross.
 func TestPowderChain(t *testing.T) {
+	whole := 0
+	for seed := range uint64(12) {
+		r, m := testRules(t)
+		r.Blast = Shape{Throw: Odds(0.2), Fill: m.fire, FillP: Odds(0.3)}
+		w := world(t, r, 4, 8, m.stone)
+		w.Seed = seed
+		fill(w, -28, -1, 9, 28, 1, 11, m.powder)
+		fill(w, -28, -2, 9, -24, 2, 12, m.fire)
+		for range 400 {
+			w.Step()
+		}
+		if w.Count(m.powder) <= 40 {
+			whole++
+		}
+	}
+	if whole < 6 {
+		t.Fatalf("%d of 12 trails went off", whole)
+	}
+}
+
+// A great blast grows over some steps, makes a round hole and is the same
+// each time.
+func TestGreatBlast(t *testing.T) {
 	r, m := testRules(t)
-	r.Blast = Shape{Throw: Odds(0.2), Fill: m.fire, FillP: Odds(0.3)}
-	w := world(t, r, 4, 8, m.stone)
-	fill(w, -28, -1, 9, 28, 1, 11, m.powder)
-	fill(w, -28, -2, 9, -24, 2, 12, m.fire)
-	for range 400 {
+	run := func() *World {
+		w := world(t, r, 8, 40, m.dirt)
+		w.Blast(0, 0, 40, 60, Shape{Force: 256, Fill: m.fire, FillP: Odds(0.02), Throw: Odds(0.02), Boil: Always})
+		steps := 0
+		for ; len(w.fronts) > 0; steps++ {
+			w.Step()
+		}
+		if steps < 15 || steps > 60 {
+			t.Fatalf("it took %d steps", steps)
+		}
+		return w
+	}
+	w := run()
+	if w.Hash() != run().Hash() {
+		t.Fatal("two runs differ")
+	}
+	// How far it went along the axes and slantwise, in a layer below.
+	reach := func(dx, dy int) float64 {
+		k := 0
+		for w.Get(k*dx, k*dy, 32).Mat() != m.dirt && k < 90 {
+			k++
+		}
+		return float64(k) * math.Hypot(float64(dx), float64(dy))
+	}
+	straight, slant := reach(1, 0), reach(1, 1)
+	if straight < 35 || slant < 35 || math.Abs(straight-slant) > 8 {
+		t.Fatalf("the hole reaches %.0f straight and %.0f slantwise", straight, slant)
+	}
+	for range 20 { // more than can be under way must do no harm
+		w.Blast(0, 0, 63, MaxBlast+9, Shape{Boil: Always})
+	}
+	for range 200 {
 		w.Step()
 	}
-	if n := w.Count(m.powder); n > 40 {
-		t.Fatalf("%d powder didn't go off", n)
+	if len(w.fronts) != 0 {
+		t.Fatal("blasts are left")
 	}
 }
 

@@ -8,7 +8,7 @@
 // ---- Fire ----
 
 // `tinder` is how fast a material catches fire, `ash` what it becomes.
-for (const hot of ["fire", "lava"])
+for (const hot of ["fire", "lava", "lightning"])
 	react(hot, "#burns", (m) => ({ chance: m.tinder ?? 0.05, b: m.ash ?? "fire" }));
 react("burning wood", "#burns", (m) => ({ chance: (m.tinder ?? 0.05) / 5, b: m.ash ?? "fire" }));
 react("embers", "#burns", (m) => ({ chance: (m.tinder ?? 0.05) / 5, b: m.ash ?? "fire" }));
@@ -18,7 +18,7 @@ react("fire", "water", { chance: 1, a: "steam" });
 react("burning wood", "water", { chance: 0.4, a: "wood", b: "steam" });
 react("embers", "water", { chance: 0.5, a: "charcoal", b: "steam" });
 
-for (const hot of ["fire", "lava", "burning wood", "embers"]) {
+for (const hot of ["fire", "lava", "burning wood", "embers", "lightning"]) {
 	react(hot, "tnt", { chance: 0.3, b: "fire", blast: 11 });
 	react(hot, "black powder", { chance: 0.4, b: "fire", blast: 4 });
 	react(hot, "firestone", { chance: 0.2, b: "fire", blast: 9 });

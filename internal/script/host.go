@@ -247,7 +247,8 @@ func (e *Engine) functions(ctx context.Context) ekuma.Value {
 		if err != nil {
 			return nil, err
 		}
-		w.Blast(a.voxel(0), a.voxel(1), a.voxel(2), a.voxel(3), sim.Shape{Throw: sim.Odds(a.num(4)), Fill: m, FillP: sim.Odds(a.num(6)), Gentle: a.bool(7)})
+		w.Blast(a.voxel(0), a.voxel(1), a.voxel(2), a.voxel(3), sim.Shape{Throw: sim.Odds(a.num(4)), Fill: m, FillP: sim.Odds(a.num(6)), Gentle: a.bool(7),
+			Force: sim.Chance(256 * min(max(a.num(8)-1, 0), 8)), Boil: sim.Odds(a.num(9))})
 		return nil, nil
 	})
 	needs("fling", func(w *sim.World, a args) (any, error) {
@@ -256,6 +257,25 @@ func (e *Engine) functions(ctx context.Context) ekuma.Value {
 			return nil, err
 		}
 		return w.Throw(a.num(0), a.num(1), a.num(2), a.num(3)/StepsPerSecond, a.num(4)/StepsPerSecond, a.num(5)/StepsPerSecond, m), nil
+	})
+	needs("shower", func(w *sim.World, a args) (any, error) {
+		m, err := e.mat(a.str(5))
+		if err != nil {
+			return nil, err
+		}
+		r, n := min(a.num(3), 256), 0
+		for range min(a.voxel(4), sim.MaxDebris) {
+			// Anywhere in the ring's square, the corners left out.
+			u, v := float64(w.RandN(1<<20))/(1<<19)-1, float64(w.RandN(1<<20))/(1<<19)-1
+			if u*u+v*v <= 1 && w.Throw(a.num(0)+u*r, a.num(1)+v*r, a.num(2), a.num(6)/StepsPerSecond, a.num(7)/StepsPerSecond, a.num(8)/StepsPerSecond, m) {
+				n++
+			}
+		}
+		return n, nil
+	})
+	needs("shake", func(_ *sim.World, a args) (any, error) {
+		e.host.Shake(a.num(0), a.num(1), a.num(2), a.num(3))
+		return nil, nil
 	})
 	needs("shoot", func(_ *sim.World, a args) (any, error) {
 		c, err := Color(a.str(10))

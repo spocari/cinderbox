@@ -40,7 +40,7 @@
 
 	globalThis.spell = (s) => {
 		need(typeof s.cast === "function", `spell ${s.name} has no cast`);
-		spells.push({ every: 0, hint: "", icon: [], colors: {}, ...s });
+		spells.push({ every: 0, row: 0, hint: "", icon: [], colors: {}, ...s });
 	};
 
 	// thing makes something to strew over a world: build(g, n) draws variant
@@ -82,12 +82,17 @@
 		// change turns materials in a ball into others: {water: "ice"}.
 		change(p, r, map, chance = 1) { return host.change(...pos(p), num(r), Object.keys(map), Object.values(map), num(chance)); },
 		// blast breaks what is around p. throw: part that flies off; fill
-		// and fillChance: what is left in the holes; gentle: only push.
-		blast(p, power, { throw: t = 0.35, fill = "air", fillChance = 0, gentle = false } = {}) {
-			host.blast(...pos(p), num(power), num(t), fill, num(fillChance), !!gentle);
+		// and fillChance: what is left in the holes; gentle: only push; force:
+		// how many times stronger than its reach calls for; boil: part of the
+		// liquids that is gone instead of thrown.
+		blast(p, power, { throw: t = 0.35, fill = "air", fillChance = 0, gentle = false, force = 1, boil = 0 } = {}) {
+			host.blast(...pos(p), num(power), num(t), fill, num(fillChance), !!gentle, num(force), num(boil));
 		},
 		// fling sends one voxel flying; v is in voxels a second.
 		fling(p, v, what) { return host.fling(...pos(p), ...pos(v), what); },
+		// shower sends up to n voxels flying at once, from all over a disc of
+		// radius r around p. Far cheaper than n flings.
+		shower(p, r, n, what, v = { x: 0, y: 0, z: -40 }) { return host.shower(...pos(p), num(r), num(n), what, ...pos(v)); },
 		// shoot sends something from one place to another. hit(p) is called
 		// where it strikes, step(p) thirty times a second on the way.
 		shoot({ from, to, speed = 60, drop = 0, size = 2, color = "#ffffff", glow = 0, model = "", fuse = 0, hit, step }) {
@@ -98,6 +103,8 @@
 		push(p, r, speed) { host.push(...pos(p), num(r), num(speed)); },
 		sound(name, p, volume = 1) { host.sound(String(name), ...pos(p), num(volume)); },
 		flash(p, r, color = "#ffd080") { host.flash(...pos(p), num(r), color); },
+		// shake makes the picture shake for whoever is nearer than r.
+		shake(p, r) { host.shake(...pos(p), num(r)); },
 		say(text) { host.say(String(text)); },
 
 		after(seconds, fn) { need(typeof fn === "function", "after needs a function"); timers.push({ at: host.time() + num(seconds), every: 0, left: 1, fn }); },

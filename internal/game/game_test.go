@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"testing"
+	"time"
 
 	"cinderbox/internal/script"
 	"cinderbox/internal/sim"
@@ -172,7 +173,7 @@ func TestMirrorsFollow(t *testing.T) {
 		}
 		fs, ms = append(fs, f), append(ms, m)
 	}
-	fire, water, rain := spell(t, g, "Fireball"), spell(t, g, "Water"), spell(t, g, "Rain")
+	fire, water, rain, nuke := spell(t, g, "Fireball"), spell(t, g, "Water"), spell(t, g, "Rain"), spell(t, g, "Nuke")
 	size, most, steps := 0, 0, 300
 	for i := range steps {
 		ax, ay := int(g.players[0].X), int(g.players[0].Y)
@@ -182,6 +183,9 @@ func TestMirrorsFollow(t *testing.T) {
 		}
 		if i == 100 {
 			in[ids[0]] = Input{Pick: rain, Cast: true, Aim: aim(g, ax, ay)}
+		}
+		if i == 160 {
+			in[ids[0]] = Input{Pick: nuke, Cast: true, Aim: aim(g, ax+40, ay)}
 		}
 		for id, x := range in { // through bytes, as from elsewhere
 			back, err := ReadInput(AppendInput(nil, x))
@@ -258,6 +262,36 @@ func BenchmarkStep(b *testing.B) {
 				g.Step(map[uint8]Input{id: in})
 				i++
 			}
+		})
+	}
+}
+
+// Twelve seconds after each spell of the second row.
+func BenchmarkGreatSpells(b *testing.B) {
+	for i, s := range engine(b).Spells {
+		if s.Row == 0 {
+			continue
+		}
+		b.Run(s.Name, func(b *testing.B) {
+			var worst, sum time.Duration
+			n := 0
+			for b.Loop() {
+				b.StopTimer()
+				g := open(b, store.Memory{}, "Meadows")
+				id := join(b, g, "a")
+				at := aim(g, 40, 30)
+				b.StartTimer()
+				for k := range 360 {
+					t := time.Now()
+					g.Step(map[uint8]Input{id: {Pick: i, Cast: k == 0, Aim: at}})
+					d := time.Since(t)
+					sum += d
+					worst = max(worst, d)
+					n++
+				}
+			}
+			b.ReportMetric(sum.Seconds()*1000/float64(n), "ms/step")
+			b.ReportMetric(worst.Seconds()*1000, "ms/worst")
 		})
 	}
 }

@@ -44,6 +44,7 @@ var ErrDead = errors.New("the scripts were stopped")
 type Spell struct {
 	Name   string            `json:"name"`
 	Hint   string            `json:"hint"`
+	Row    int               `json:"row"`   // of the bar it is in, from 0 up
 	Every  float64           `json:"every"` // seconds between casts while held; 0: once a press
 	Icon   []string          `json:"icon"`
 	Colors map[string]string `json:"colors"`
@@ -63,6 +64,7 @@ type Host interface {
 	Push(x, y, z, r, speed float64)
 	Sound(name string, x, y, z, volume float64)
 	Flash(x, y, z, r float64, color uint32)
+	Shake(x, y, z, r float64)
 	Say(text string)
 }
 

@@ -48,8 +48,8 @@ restless first. Two materials have one reaction for each order.
 ## spell({…})
 
 `name`, `hint`, `icon` (12 rows of 12 letters), `colors` (what the letters
-mean), `every` (seconds between casts while held; 0: once a click) and
-`cast({ to, from, first })`.
+mean), `every` (seconds between casts while held; 0: once a click), `row` (of
+the bar; 0) and `cast({ to, from, first })`.
 
 ## thing(name, {…}) and world({…})
 
@@ -77,10 +77,11 @@ new one another name instead.
 | `ball(p, r, what, o)`, `box(a, b, what, o)`, `cone(p, r0, r1, h, what, o)` | draw; `o`: `where` (`"all"`, `"air"`, `"stuff"`), `chance`. Give the number of voxels changed |
 | `change(p, r, { from: to }, chance)` | turn materials into others |
 | `get(p)`, `top(x, y)` | the material there; the height of the ground |
-| `blast(p, power, { throw, fill, fillChance, gentle })` | power up to 28 |
+| `blast(p, power, { throw, fill, fillChance, gentle, force, boil })` | power up to 72, over 28 it grows over some steps; `force`: times stronger than its reach calls for (1); `boil`: part of the liquids that is gone instead of thrown |
 | `fling(p, v, what)` | one voxel, flying; `v` in voxels a second |
+| `shower(p, r, n, what, v)` | up to `n` of them at once from a disc of radius `r`; 8000 can fly |
 | `shoot({ from, to, speed, drop, size, color, glow, model, fuse, hit, step })` | models: `fireball`, `frost`, `bomb`, `meteor` |
-| `push(p, r, speed)` | throw players |
+| `push(p, r, speed)`, `shake(p, r)` | throw players; shake the picture of those nearer than `r` |
 | `sound(name, p, volume)`, `flash(p, r, color)`, `say(text)` | |
 | `after(seconds, fn)`, `repeat(times, seconds, fn)` | |
 | `time`, `random()`, `between(a, b)`, `noise(x, y, z, seed)`, `log(…)` | |

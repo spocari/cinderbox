@@ -18,6 +18,21 @@ func (w *World) stepBlasts() {
 		w.Blast(b.x, b.y, b.z, b.power, w.Rules.Blast)
 	}
 	w.blasts = append(w.blasts[:0], w.blasts[n:]...)
+	left := frontWork
+	for i := 0; i < len(w.fronts) && left > 0; {
+		f := w.fronts[i]
+		for range frontSpeed {
+			if left -= w.widen(f); f.at >= f.power || left <= 0 {
+				break
+			}
+		}
+		if f.at < f.power {
+			i++
+			continue
+		}
+		w.room = append(w.room, f.reach)
+		w.fronts = append(w.fronts[:i], w.fronts[i+1:]...)
+	}
 }
 
 // Shape is what a blast does with what it breaks.
@@ -25,7 +40,9 @@ type Shape struct {
 	Throw  Chance // of a broken voxel to fly off as debris
 	Fill   Mat    // what may be left in its place
 	FillP  Chance
-	Gentle bool // only push: break nothing solid
+	Gentle bool   // only push: break nothing solid
+	Force  Chance // more strength than its reach calls for, in 256ths; 0: none
+	Boil   Chance // of a liquid to be gone instead of thrown
 }
 
 // shellCell is a voxel of a blast's ball and the one it is behind.
@@ -71,8 +88,87 @@ func (w *World) shell(r int) []shellCell {
 	return s
 }
 
-// MaxBlast is the greatest power a blast can have.
-const MaxBlast = 28
+// MaxBlast is the greatest power a blast can have. Above QuickBlast it grows
+// over several steps, a front running outwards.
+const (
+	QuickBlast = 28
+	MaxBlast   = 72
+)
+
+// A front is a great blast on its way: a hollow cube of voxels, cut to a
+// ball, that is one wider each time.
+type front struct {
+	x, y, z, power, at int
+	how                Shape
+	reach              []int32 // energy left, voxel by voxel
+}
+
+const (
+	maxFronts  = 6     // under way at once; more fizzle
+	frontSpeed = 2     // voxels a step
+	frontWork  = 24000 // voxels a step for all of them, about
+)
+
+// widen takes a front one voxel further and gives how many it went over.
+func (w *World) widen(f *front) int {
+	f.at++
+	k, n, r2 := f.at, 2*f.power+1, f.power*f.power
+	i := func(x, y, z int) int { return x + f.power + n*(y+f.power+n*z) }
+	// back is the coordinate one voxel nearer the middle, on a cube of k-1.
+	back := func(v int) int {
+		if v < 0 {
+			return -((-2*v*(k-1) + k) / (2 * k))
+		}
+		return (2*v*(k-1) + k) / (2 * k)
+	}
+	did := 0
+	for z := max(-k, -f.z); z <= min(k, Height-1-f.z); z++ {
+		for y := -k; y <= k; y++ {
+			step := 1
+			if z != -k && z != k && y != -k && y != k {
+				step = 2 * k // only the two ends are on the cube
+			}
+			for x := -k; x <= k; x += step {
+				d2 := x*x + y*y + z*z
+				if d2 > r2 {
+					continue
+				}
+				did++
+				px, py, pz := back(x), back(y), back(z)
+				way := int(math.Round(10 * (math.Sqrt(float64(d2)) - math.Sqrt(float64(px*px+py*py+pz*pz)))))
+				e := f.reach[i(px, py, f.z+pz)] - int32(way)
+				if e > 0 {
+					e = int32(w.blow(f.x+x, f.y+y, f.z+z, x, y, z, f.power, int(e), way, f.how))
+				}
+				f.reach[i(x, y, f.z+z)] = e
+			}
+		}
+	}
+	return did
+}
+
+func (w *World) startFront(x, y, z, power int, how Shape) {
+	if len(w.fronts) >= maxFronts {
+		return
+	}
+	z = min(max(z, 1), Height-1)
+	n := 2*power + 1
+	f := &front{x: x, y: y, z: z, power: power, how: how}
+	if l := len(w.room); l > 0 {
+		f.reach, w.room = w.room[l-1], w.room[:l-1]
+	}
+	if len(f.reach) < n*n*Height {
+		f.reach = make([]int32, n*n*Height)
+	}
+	clear(f.reach)
+	e := how.strength(power)
+	f.reach[power+n*(power+n*z)] = int32(e)
+	w.blow(x, y, z, 0, 0, 1, power, e, 10, how)
+	w.fronts = append(w.fronts, f)
+}
+
+// strength is the energy a blast starts with, in tenths.
+func (s Shape) strength(power int) int { return power*10 + power*10*int(s.Force)/256 }
 
 // Blast breaks what is around a place. Power is how many voxels it reaches
 // through air; each voxel broken costs its hardness, so rock shields what is
@@ -83,25 +179,33 @@ func (w *World) Blast(x, y, z, power int, how Shape) {
 		return
 	}
 	w.event(Event{Kind: EvBlast, Power: power, X: x, Y: y, Z: z})
+	if power > QuickBlast {
+		w.startFront(x, y, z, power, how)
+		return
+	}
 	n := 2*power + 1
 	if len(w.reach) < n*n*n {
 		w.reach = make([]int32, n*n*n)
 	}
 	mid := power + n*(power+n*power)
-	w.reach[mid] = int32(power * 10)
-	w.blow(x, y, z, 0, 0, 1, power, power*10, how)
+	w.reach[mid] = int32(how.strength(power))
+	w.blow(x, y, z, 0, 0, 1, power, how.strength(power), 10, how)
 	for _, s := range w.shell(power) {
 		e := w.reach[s.from] - s.step
 		if e > 0 {
-			e = int32(w.blow(x+int(s.x), y+int(s.y), z+int(s.z), int(s.x), int(s.y), int(s.z), power, int(e), how))
+			e = int32(w.blow(x+int(s.x), y+int(s.y), z+int(s.z), int(s.x), int(s.y), int(s.z), power, int(e), int(s.step), how))
 		}
 		w.reach[s.at] = e
 	}
 }
 
+// meanWay is how far a blast comes through a voxel on average, in tenths.
+const meanWay = 12
+
 // blow lets a blast with energy e, in tenths, at one voxel. It gives the
-// energy left.
-func (w *World) blow(x, y, z, dx, dy, dz, power, e int, how Shape) int {
+// energy left. way is how far it came through this voxel, in tenths: slantwise
+// that is more, and costs more, or holes would come out square.
+func (w *World) blow(x, y, z, dx, dy, dz, power, e, way int, how Shape) int {
 	c := w.find(x, y)
 	if c == w.wall || z <= 0 || z >= Height {
 		return 0
@@ -116,34 +220,37 @@ func (w *World) blow(x, y, z, dx, dy, dz, power, e int, how Shape) int {
 		}
 		return e
 	case Solid:
-		cost := int(m.Hardness)
+		cost := int(m.Hardness) * way / meanWay
 		if how.Gentle {
 			return 0
 		}
 		if cost > e {
 			// Not enough to break it. Some of the face comes loose.
-			if cost < 65535 && w.Rand()&3 == 0 && e*2 > cost {
+			if m.Hardness < 65535 && w.Rand()&3 == 0 && e*2 > cost {
 				c.put(lx, ly, z, Cell(m.Breaks)|w.stamp|v&tintMask)
 			}
 			return 0
 		}
 		e -= cost
 	default:
-		e -= max(2, int(m.Hardness))
+		e -= max(2, int(m.Hardness)*way/meanWay)
 	}
 	// Debris flies outwards, the faster the closer, and always a bit up.
 	loose := v
 	if m.Kind == Solid {
 		loose = Cell(m.Breaks) | v&tintMask
 	}
-	throw := how.Throw
-	if m.Kind == Liquid {
+	throw, wet := how.Throw, m.Kind == Liquid
+	if wet && how.Boil > 0 && w.roll(how.Boil) {
+		wet = false
+	}
+	if wet {
 		throw = Always // water is never lost
 	}
 	switch {
 	case w.roll(throw) && w.launch(x, y, z, dx, dy, dz, power, max(e, 10), loose):
 		c.put(lx, ly, z, 0)
-	case m.Kind == Liquid:
+	case wet:
 	case how.FillP > 0 && w.roll(how.FillP):
 		c.put(lx, ly, z, w.fresh(how.Fill))
 	default:
@@ -160,7 +267,7 @@ type Debris struct {
 }
 
 // MaxDebris is how many voxels can fly at once.
-const MaxDebris = 4000
+const MaxDebris = 8000
 
 const (
 	one     = 1 << 16
@@ -172,12 +279,12 @@ func (w *World) launch(x, y, z, dx, dy, dz, power, e int, c Cell) bool {
 		return false
 	}
 	d := int(math.Sqrt(float64(dx*dx+dy*dy+dz*dz))) + 1
-	speed := int(one) * e / 90 // of a voxel a step
+	speed := int(one) * min(e, 280) / 90 // of a voxel a step
 	jitter := func() int { return w.RandN(one/2) - one/4 }
 	w.debris = append(w.debris, Debris{
 		X: int64(x*one + one/2), Y: int64(y*one + one/2), Z: int64(z*one + one/2),
 		vx: int64(speed*dx/d + jitter()), vy: int64(speed*dy/d + jitter()),
-		vz:   int64(max(speed*dz/d, 0) + one/2 + jitter() + power*one/40),
+		vz:   int64(max(speed*dz/d, 0) + one/2 + jitter() + min(power, 28)*one/40),
 		Cell: c,
 	})
 	return true

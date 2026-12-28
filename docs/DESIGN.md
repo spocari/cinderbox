@@ -41,7 +41,8 @@ the step it last moved in, a tint.
   grow in a world that sleeps.
 - **Blasts** spread voxel by voxel, each costing its hardness, so rock
   shields. Part of what breaks flies off as debris and lands as voxels.
-  Liquids are never lost to a blast.
+  Liquids are never lost to a blast unless it says so (`boil`). Above power 28
+  a front runs outwards over several steps, at most some 24,000 voxels in each.
 - Sections of 16³ voxels sleep once nothing in them changes. A step costs what
   moves, not what is loaded.
 - Only chunks with all eight neighbours are stepped. The rim waits, and
@@ -114,6 +115,8 @@ the same. `go -C tools/build run . bench` measures again.
 | Make a chunk of land | 0.7 to 1 ms | 1.7 to 2.2 ms |
 | Paint a layer of a chunk (32 × 32) | 6.5 µs | 26 µs |
 | Update with rain, everything but drawing | 2.8 ms | 4.9 ms |
+| Great spells, mean of 12 s | 0.6 to 3.3 ms | 3 to 10 ms |
+| Great spells, worst step | 8 ms | 20 to 40 ms |
 | Read the rules | 8 ms | 100 ms |
 
 A step has 33 ms. A frame at 1280 × 720 (drawn at 640 × 360) takes 1500 to
@@ -132,9 +135,11 @@ was written, so it ran against a software stand-in for Ebitengine.
 - Chunk 32 × 32 × 64, region 16 × 16, 6 chunks of view. The first two make kept
   worlds unreadable when changed (`internal/sim/world.go`); the last is
   `-radius`.
-- Thirty materials, their numbers and reactions (`rules/`).
+- Thirty-three materials, their numbers and reactions (`rules/`).
 - Fourteen spells: fireball, water, dig, bomb, frost, lava, acid, sand, oil,
-  TNT, wall, vine, rain, meteors.
+  TNT, wall, vine, rain, meteors. Fourteen great ones: nuke, airstrike, cluster
+  bomb, asteroid, volcano, earthquake, firestorm, lake, tidal wave, storm,
+  blizzard, lava flood, acid rain, dune.
 - Three worlds: Meadows, Highlands, Proving ground.
 - Nobody gets hurt. Blasts only throw the player.
 - Player: 26 voxels a second, jumps 6 high, steps up 3.

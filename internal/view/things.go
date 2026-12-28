@@ -233,12 +233,14 @@ func (p *play) drawLight(dst *ebiten.Image) {
 		return x+r > 0 && y+r > 0 && x-r < float64(p.cam.w) && y-r < float64(p.cam.h)
 	}
 	for _, q := range p.parts {
+		// Many lights in one place would add up to a white blot.
+		dim := min(1, float32(26)/float32(max(1, len(q.glows))))
 		for _, g := range q.glows {
 			x, y := p.cam.project(g.x, g.y, g.z)
 			k := min(1, 0.1+g.n/60)
 			r := (7 + 9*float64(k)) * s
 			if on(x, y, r) {
-				k *= 0.42 + 0.06*float32(math.Sin(float64(p.ticks)*0.23+g.x*3+g.y))
+				k *= dim * (0.42 + 0.06*float32(math.Sin(float64(p.ticks)*0.23+g.x*3+g.y)))
 				m.shine(dst, x, y, r, g.r*k, g.g*k, g.b*k)
 			}
 		}

@@ -100,7 +100,7 @@ func TestSpellsCast(t *testing.T) {
 			t.Errorf("%s did nothing", s.Name)
 		}
 	}
-	for range 400 {
+	for range 1200 { // the longest spell takes half a minute
 		h.ticks++
 		e.Tick()
 	}
@@ -121,6 +121,7 @@ func (h *fakeHost) Shoot(s Shot)                          { h.shots = append(h.s
 func (h *fakeHost) Push(x, y, z, r, speed float64)        {}
 func (h *fakeHost) Sound(name string, x, y, z, v float64) {}
 func (h *fakeHost) Flash(x, y, z, r float64, c uint32)    {}
+func (h *fakeHost) Shake(x, y, z, r float64)              {}
 func (h *fakeHost) Say(string)                            {}
 
 func TestMistakesAreNamed(t *testing.T) {
