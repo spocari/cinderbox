@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cinderbox</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b202c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1b202c; color: #dfe6ef; font: 15px/1.5 system-ui, sans-serif; user-select: none; }
+canvas { image-rendering: pixelated; }
+#load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #1b202c; }
+#load h1 { margin: 0; color: #ffa03c; letter-spacing: .12em; font-size: 28px; }
+#bar { width: 240px; height: 6px; background: #2a3444; }
+#bar i { display: block; height: 100%; width: 0; background: #ffa03c; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="load"><h1>CINDERBOX</h1><div id="bar"><i></i></div><div id="say">Loading</div></div>
+<script src="wasm_exec.js"></script>
+<script>
+'use strict';
+const at = id => document.getElementById(id);
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// Kept worlds. The game asks at once and can't wait, so everything is read
+// into memory before it starts; writes go to the browser's database behind
+// its back. Only changes to the land are kept, so this stays small.
+const files = (() => {
+	const all = new Map(); // "world/name" -> {bytes, at}
+	let db = null;
+	const open = () => new Promise((ok, no) => {
+		const q = indexedDB.open('cinderbox', 1);
+		q.onupgradeneeded = () => q.result.createObjectStore('files');
+		q.onsuccess = () => ok(q.result);
+		q.onerror = () => no(q.error);
+	});
+	return {
+		async start() {
+			try {
+				db = await open();
+				await new Promise((ok, no) => {
+					const q = db.transaction('files').objectStore('files').openCursor();
+					q.onsuccess = () => {
+						if (!q.result) return ok();
+						all.set(q.result.key, q.result.value);
+						q.result.continue();
+					};
+					q.onerror = () => no(q.error);
+				});
+			} catch (e) {
+				console.warn('Worlds will not be kept:', e);
+				db = null;
+			}
+		},
+		list() {
+			return [...all].filter(([k]) => k.endsWith('/world.json')).sort((a, b) => b[1].at - a[1].at)
+				.map(([k]) => k.slice(0, -'/world.json'.length));
+		},
+		read(world, name) { return all.get(world + '/' + name)?.bytes; },
+		write(world, name, bytes) {
+			const k = world + '/' + name, v = { bytes, at: Date.now() };
+			all.set(k, v);
+			if (!db) return;
+			const t = db.transaction('files', 'readwrite');
+			t.objectStore('files').put(v, k);
+			t.onerror = () => console.error('not kept:', k, t.error);
+		},
+	};
+})();
+window.cinderboxFiles = files;
+const put = () => { try { window.cinderboxSave?.(); } catch (e) { console.error(e); } };
+addEventListener('pagehide', put);
+document.addEventListener('visibilitychange', () => { if (document.hidden) put(); });
+
+function stop(why) {
+	at('load').hidden = false;
+	at('bar').hidden = true;
+	at('say').textContent = why;
+}
+
+function counted(res) {
+	const total = +res.headers.get('X-Size') || 0;
+	let got = 0;
+	const body = res.body.pipeThrough(new TransformStream({
+		transform(b, c) {
+			got += b.length;
+			if (total) at('bar').firstChild.style.width = 100 * got / total + '%';
+			c.enqueue(b);
+		},
+	}));
+	return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+}
+
+(async () => {
+	if (!window.WebAssembly) return stop('This browser has no WebAssembly.');
+	const go = new Go(), ask = new URLSearchParams(location.search);
+	go.argv = ['cinderbox'];
+	for (const k of ['world', 'seed', 'radius']) if (ask.get(k)) go.argv.push('-' + k + '=' + ask.get(k));
+	let made;
+	try {
+		const [res] = await Promise.all([fetch('cinderbox.wasm'), files.start()]);
+		if (!res.ok) throw new Error('the server answered ' + res.status);
+		made = await WebAssembly.instantiateStreaming(counted(res), go.importObject);
+	} catch (e) {
+		console.error(e);
+		return stop('The game could not be loaded: ' + e.message);
+	}
+	at('load').hidden = true;
+	try { await go.run(made.instance); } catch (e) { console.error(e); }
+	stop('The game stopped. The browser console says why.');
+})();
+</script>
+</body>
+</html>

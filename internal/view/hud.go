@@ -1,0 +1,188 @@
+package view
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+	"github.com/spocari/ui"
+
+	"cinderbox/internal/script"
+	"cinderbox/internal/sim"
+)
+
+// The look of all boxes.
+const style = `
+:root { --box: #161b26e6; --line: #3a4556; --lit: #ffd666; --text: #dfe6ef; --dim: #9aa7b8; }
+.box { background: var(--box); border: 1px solid var(--line); }
+.dim { color: var(--dim); }
+.lit { color: var(--lit); }
+`
+
+const hudMarkup = `
+<div id="bar"></div>
+<div id="what"><div id="name" class="lit"></div><div id="hint" class="dim"></div></div>
+<div id="stats" class="box"></div>
+<div id="keys" class="dim">
+	<div>WASD walk, Space jump, F fly, Q E turn, - = zoom</div>
+	<div>Wheel or 1-0 picks a spell, mouse casts, [ ] cuts the view, Esc menu</div>
+</div>`
+
+const hudCSS = style + `
+#bar { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; display: flex; gap: 2px; }
+.slot { width: 28px; height: 28px; padding: 2px; background: var(--box); border: 1px solid var(--line); }
+.slot:hover { border: 1px solid #ffffff; }
+.on { border: 1px solid var(--lit); background: #3a3420; }
+#what { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
+#keys { position: absolute; left: 6px; top: 6px; pointer-events: none; }
+#stats { position: absolute; left: 6px; top: 40px; padding: 6px; color: var(--text); pointer-events: none; }
+.off { display: none; }`
+
+type hud struct {
+	p     *play
+	doc   *ui.Document
+	slots []*ui.Element
+	help  int // ticks the keys are still shown
+}
+
+func newHUD(p *play) (*hud, error) {
+	doc, err := ui.NewDocument(hudMarkup, hudCSS)
+	if err != nil {
+		return nil, err
+	}
+	h := &hud{p: p, doc: doc, help: 60 * 30}
+	bar := doc.ByID("bar")
+	for i, s := range p.a.engine.Spells {
+		e := ui.New("div", "slot")
+		e.Data = i
+		img := icon(&s)
+		num := ""
+		if i < 10 {
+			num = fmt.Sprint((i + 1) % 10)
+		}
+		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Scale(2, 2)
+			op.GeoM.Translate(float64(r.Min.X), float64(r.Min.Y))
+			dst.DrawImage(img, op)
+			if num != "" {
+				ui.DrawText(dst, num, r.Max.X-7, r.Min.Y+13, color.NRGBA{0, 0, 0, 255})
+				ui.DrawText(dst, num, r.Max.X-8, r.Min.Y+12, color.NRGBA{255, 255, 255, 255})
+			}
+		}
+		h.slots = append(h.slots, e)
+		bar.Append(e)
+	}
+	h.fill()
+	doc.Update(p.a.w, p.a.h, -1, -1)
+	return h, nil
+}
+
+// icon is a spell's picture, from the letters in its script.
+func icon(s *script.Spell) *ebiten.Image {
+	const n = 12
+	pix := make([]byte, 4*n*n)
+	for y, row := range s.Icon[:min(n, len(s.Icon))] {
+		for x := range min(n, len(row)) {
+			c, err := script.Color(s.Colors[row[x:x+1]])
+			if err != nil {
+				continue
+			}
+			copy(pix[4*(y*n+x):], []byte{byte(c >> 16), byte(c >> 8), byte(c), 255})
+		}
+	}
+	img := ebiten.NewImage(n, n)
+	img.WritePixels(pix)
+	return img
+}
+
+// fill sets the texts.
+func (h *hud) fill() {
+	p := h.p
+	show := p.pick
+	if e := h.doc.Hover(); e != nil {
+		if i, ok := e.Data.(int); ok {
+			show = i
+		}
+	}
+	for i, e := range h.slots {
+		e.SetClass("on", i == p.pick)
+	}
+	if show < len(p.a.engine.Spells) {
+		s := &p.a.engine.Spells[show]
+		h.doc.ByID("name").Text = s.Name
+		h.doc.ByID("hint").Text = s.Hint
+	}
+	h.doc.ByID("keys").SetClass("off", h.help <= 0)
+	st := h.doc.ByID("stats")
+	st.SetClass("off", !p.stats)
+	if p.stats && p.ticks%15 == 0 {
+		w := p.scene.World()
+		at := p.player()
+		rows := []string{
+			fmt.Sprintf("%.0f fps, %.0f ticks", ebiten.ActualFPS(), ebiten.ActualTPS()),
+			fmt.Sprintf("step %.1f ms, draw %.1f ms", p.simMS, p.drawMS),
+			fmt.Sprintf("%d voxels looked at, %d flying", w.Stepped, len(p.scene.Flying())),
+			fmt.Sprintf("%d chunks, %d on screen", len(w.Chunks()), len(p.parts)),
+			fmt.Sprintf("at %.0f, %.0f, %.0f", at.X, at.Y, at.Z),
+			fmt.Sprintf("seed %d", w.Seed),
+		}
+		if p.land.cut < sim.Height {
+			rows = append(rows, fmt.Sprintf("cut at %d", p.land.cut))
+		}
+		st.Clear()
+		for _, r := range rows {
+			e := ui.New("div")
+			e.Text = r
+			st.Append(e)
+		}
+	}
+}
+
+// update reports whether the cursor is on something of the HUD's.
+func (h *hud) update() bool {
+	if h.help > 0 {
+		h.help--
+	}
+	x, y := ebiten.CursorPosition()
+	h.fill()
+	h.doc.Update(h.p.a.w, h.p.a.h, x, y)
+	e := h.doc.At(x, y)
+	if e == nil {
+		return false
+	}
+	i, ok := e.Data.(int)
+	if ok && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		h.p.pick = i
+		h.p.a.snd.click()
+	}
+	return ok
+}
+
+func (h *hud) draw(dst *ebiten.Image) {
+	r := h.doc.ByID("what").Rect
+	if !r.Empty() {
+		vector.FillRect(dst, float32(r.Min.X-6), float32(r.Min.Y-3), float32(r.Dx()+12), float32(r.Dy()+6), color.NRGBA{16, 20, 28, 170}, false)
+	}
+	if h.help > 0 {
+		k := h.doc.ByID("keys").Rect
+		vector.FillRect(dst, float32(k.Min.X-3), float32(k.Min.Y-2), float32(k.Dx()+6), float32(k.Dy()+3), color.NRGBA{16, 20, 28, 170}, false)
+	}
+	h.doc.Draw(dst)
+	h.doc.DrawTop(dst)
+}
+
+func (a *App) drawNotes(dst *ebiten.Image) {
+	y := a.h/2 + 40
+	for _, n := range a.notes {
+		s := ui.Truncate(n.text, a.w-24)
+		w := ui.TextWidth(s)
+		x := (a.w - w) / 2
+		vector.FillRect(dst, float32(x-6), float32(y-2), float32(w+12), 17, color.NRGBA{16, 20, 28, 210}, false)
+		ui.DrawText(dst, s, x, y, color.NRGBA{255, 230, 160, 255})
+		y += 18
+	}
+}

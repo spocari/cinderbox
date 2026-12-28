@@ -1,0 +1,148 @@
+package view
+
+import (
+	"math"
+	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	"cinderbox/internal/game"
+	"cinderbox/internal/sim"
+	"cinderbox/internal/store"
+	"cinderbox/rules"
+)
+
+type oneShelf struct{ store.Memory }
+
+func (s oneShelf) List() []string {
+	if s.Memory["world.json"] != nil {
+		return []string{"Meadows 7"}
+	}
+	return nil
+}
+func (s oneShelf) Open(string) store.Files { return s.Memory }
+
+func app(t testing.TB, world string) *App {
+	t.Helper()
+	a, err := New(Options{Rules: rules.FS, Shelf: oneShelf{store.Memory{}}, World: world, Seed: "7", Radius: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// Ebitengine may draw before it updates, at the start and after any change.
+func TestDrawsBeforeUpdate(t *testing.T) {
+	dst := ebiten.NewImage(640, 360)
+	a := app(t, "")
+	a.Draw(dst)
+	a.start("Meadows", "7")
+	if a.play == nil {
+		t.Fatal(a.notes)
+	}
+	a.Draw(dst)
+	a.Layout(1300, 2000)
+	a.Draw(dst)
+	a.reload()
+	a.Draw(dst)
+	a.Close()
+	a.play = nil
+	a.menu.fill()
+	a.Draw(dst)
+	if l := a.opt.Shelf.List(); len(l) != 1 {
+		t.Fatal("the world wasn't kept")
+	}
+	a.open("Meadows 7")
+	a.Draw(dst)
+}
+
+func TestCameraThereAndBack(t *testing.T) {
+	c := camera{x: 10, y: -20, z: 7, angle: 0.8, scale: 4}
+	c.set(640, 360)
+	for _, p := range [][3]float64{{0, 0, 0}, {33.5, -7, 20}, {-100, 50, 3}} {
+		sx, sy := c.project(p[0], p[1], p[2])
+		x, y := c.ground(sx, sy, p[2])
+		if math.Hypot(x-p[0], y-p[1]) > 1e-6 {
+			t.Errorf("%v came back as %v, %v", p, x, y)
+		}
+	}
+}
+
+// What is pointed at is what is drawn there.
+func TestPicksWhatIsSeen(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	w := p.scene.World()
+	red, _ := w.Rules.Lookup("tnt")
+	for z := 17; z < 24; z++ {
+		w.Set(10, -10, z, red)
+	}
+	p.cam.set(a.w, a.h)
+	sx, sy := p.cam.project(10.5, -9.5, 23.5)
+	at, ok := p.cam.pick(w, sx, sy, sim.Height)
+	if !ok || int(math.Floor(at[0])) != 10 || int(math.Floor(at[1])) != -10 || int(at[2]) != 23 {
+		t.Fatalf("picked %v", at)
+	}
+}
+
+func TestPaintsAgainWhatChanged(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	for range 20 {
+		p.update()
+	}
+	if p.land.Painted != 0 {
+		t.Fatalf("%d layers painted though nothing changed", p.land.Painted)
+	}
+	w := p.scene.World()
+	w.Set(5, 5, 16, sim.Air)
+	p.update()
+	if p.land.Painted == 0 || p.land.Painted > 60 {
+		t.Fatalf("one voxel painted %d layers", p.land.Painted)
+	}
+}
+
+func BenchmarkPaintChunk(b *testing.B) {
+	a := app(b, "Meadows")
+	p := a.play
+	c := p.scene.World().Chunk(game.ChunkAt(0, 0))
+	q := p.land.patches[c.At]
+	layers := 0
+	for b.Loop() {
+		p.land.Painted = 0
+		q.stale = from(0)
+		p.land.paint(q)
+		layers += p.land.Painted
+	}
+	b.ReportMetric(float64(b.Elapsed().Microseconds())/float64(layers), "µs/layer")
+}
+
+func BenchmarkReckonChunk(b *testing.B) {
+	a := app(b, "Meadows")
+	p := a.play
+	q := p.land.patches[game.ChunkAt(0, 0)]
+	for b.Loop() {
+		q.tops[5]++
+		p.land.reckon(q)
+	}
+}
+
+// A second of play in the worst weather, without the drawing.
+func BenchmarkUpdateRain(b *testing.B) {
+	a := app(b, "Meadows")
+	p := a.play
+	rain := 0
+	for i, s := range a.engine.Spells {
+		if s.Name == "Rain" {
+			rain = i
+		}
+	}
+	i := 0
+	for b.Loop() {
+		if i%600 == 0 {
+			a.engine.Cast(rain, [3]float64{8, 8, 25}, [3]float64{0, 0, 30}, true)
+		}
+		p.update()
+		i++
+	}
+}
