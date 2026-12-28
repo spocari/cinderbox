@@ -15,7 +15,7 @@ import (
 func main() {
 	o := view.Options{Rules: fs.FS(rules.FS)}
 	flag.StringVar(&o.World, "world", "", "start a new world of this kind at once")
-	flag.StringVar(&o.Seed, "seed", "", "its seed: a number or any text without spaces")
+	flag.StringVar(&o.Seed, "seed", "", "its seed: a number or a word")
 	flag.IntVar(&o.Radius, "radius", 6, "chunks loaded around the player")
 	platform(&o)
 	flag.Parse()

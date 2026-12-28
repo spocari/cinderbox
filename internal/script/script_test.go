@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"cinderbox/internal/gen"
 	"cinderbox/internal/sim"
@@ -167,4 +168,27 @@ func BenchmarkScriptCall(b *testing.B) {
 	for b.Loop() {
 		e.Fly(0, 1, 2, 3)
 	}
+}
+
+func TestEndlessScriptIsStopped(t *testing.T) {
+	src := `material("a", {kind: "powder", colors: ["#123456"]});
+spell({name: "loop", cast() { for (;;); }});
+world({name: "w", base: 5, layers: [["a"]]});`
+	said := 0
+	e, err := Load(fstest.MapFS{"1.js": {Data: []byte(src)}}, func(string) { said++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &fakeHost{w: sim.New(e.Rules, &gen.World{Spec: &e.Worlds[0].Spec, Seed: 1}, 1)}
+	e.Attach(h)
+	was := CallLimit
+	CallLimit = 100 * time.Millisecond
+	defer func() { CallLimit = was }()
+	e.Cast(0, [3]float64{}, [3]float64{}, true)
+	if !e.Dead() || said == 0 {
+		t.Fatal("it wasn't stopped, or nobody was told")
+	}
+	e.Cast(0, [3]float64{}, [3]float64{}, true) // must do nothing
+	e.Tick()
+	e.Attach(h)
 }

@@ -12,6 +12,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -100,6 +101,12 @@ func (a *App) start(world, seed string) {
 	if seed == "" {
 		seed = fmt.Sprint(rand.Uint32())
 	}
+	seed = strings.Map(func(r rune) rune { // it becomes part of a folder's name
+		if r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '_'
+	}, seed)
 	a.open(world + " " + seed)
 }
 

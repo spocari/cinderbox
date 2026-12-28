@@ -98,7 +98,7 @@ the same. `go -C tools/build run . bench` measures again.
 
 | | Native | WebAssembly |
 |---|---|---|
-| Step, 5 × 5 chunks, a third of them in motion | 2.8 ms | 8 ms |
+| Step, 5 × 5 chunks: a lake, a dune and a burning wood let loose at once | 2.8 ms | 8 ms |
 | Step, 5 × 5 chunks, every voxel awake | 7.9 ms | 32 ms |
 | Blast of power 12 | 0.08 ms | 0.23 ms |
 | Make a chunk of land | 0.7 to 1 ms | 1.7 to 2.2 ms |
@@ -128,7 +128,7 @@ was written, so it ran against a software stand-in for Ebitengine.
 - Three worlds: Meadows, Highlands, Proving ground.
 - Nobody gets hurt. Blasts only throw the player.
 - Player: 26 voxels a second, jumps 6 high, steps up 3.
-- A pixel is two on a 720-line window. Half a second of turning is about 50°.
+- The picture is drawn at half size on a 720-line window, for the pixel look.
 
 ## Next, if wanted
 

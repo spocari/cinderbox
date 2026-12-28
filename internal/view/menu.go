@@ -100,7 +100,7 @@ func (m *menu) texts() {
 func (m *menu) update() {
 	m.a.snd.music(false)
 	for _, r := range ebiten.AppendInputChars(nil) {
-		if r > ' ' && r < 127 && r != '/' && r != '\\' && r != ':' && len(m.seed) < 20 {
+		if (r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') && len(m.seed) < 20 {
 			m.seed += string(r)
 		}
 	}
