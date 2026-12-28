@@ -1,0 +1,89 @@
+# Scripting
+
+`rules/*.js` run once at the start, by name, all in one place: what one file
+defines, the next can use. They are plain JavaScript, run by
+[ekuma](https://github.com/hajimehoshi/ekuma). A misspelt word or an unknown
+material stops the game with a message that names it; on F5 the old rules stay.
+
+`Math.random()` and `Date` follow the world's seed and time.
+
+## material(name, {…})
+
+| Word | For | |
+|---|---|---|
+| `kind` | all | `"solid"`, `"powder"`, `"liquid"` or `"gas"` |
+| `colors` | all | `["#rrggbb", …]`, one picked for each voxel |
+| `alpha`, `glow` | all | 0 to 1 |
+| `hardness` | all | what a blast spends on one voxel; a fireball has 10 to spend |
+| `tags` | all | names for `react("…", "#tag")` |
+| `reach` | solid | voxels it sticks out unsupported; 255 never falls |
+| `breaks` | solid | what it becomes when it falls or is blown off |
+| `density` | the rest | denser sinks; 1 to 255 |
+| `fall` | powder, liquid | voxels a step (1) |
+| `slide` | powder | chance to slide off a slope |
+| `flow` | liquid | how far it looks for a way down, up to 12 |
+| `wander` | liquid | steps it goes on over level ground, up to 63 |
+| `move` | liquid, gas | chance to move at all in a step (1): thick or slow |
+| `decay`, `into` | all | chance in a step to become `into` (`"air"`) |
+| `or`, `orChance` | all | …or, with this chance, that instead |
+| `emit`, `emitChance` | all | what it puts into empty neighbours, and how often |
+
+Chances are for one voxel and one step; there are 30 steps a second. Something
+with `decay` or `emit` never sleeps, so don't make a landscape of it.
+
+`tinder` and `ash` are used by `20-reactions.js` only.
+
+## react(a, b, {…})
+
+When a voxel of `a` has `b` for a neighbour: with `chance`, `a` becomes the
+reaction's `a`, `b` its `b`. `#tag` means every material with the tag, and a
+function in place of the object gets the material `b` and gives the reaction.
+
+`blast: 9` sets off a blast there. `slow: true` leaves it to random ticks.
+`exposed: true` asks for air above `b`. Only `a` looks, so name what is rare or
+restless first. Two materials have one reaction for each order.
+
+`blasts({ throw, fill, fillChance })` is what such blasts do, as below.
+
+## spell({…})
+
+`name`, `hint`, `icon` (12 rows of 12 letters), `colors` (what the letters
+mean), `every` (seconds between casts while held; 0: once a click) and
+`cast({ to, from, first })`.
+
+## thing(name, {…}) and world({…})
+
+A thing's `build(g, n)` draws variant `n`, middle at 0, 0, lowest layer at
+height 0. `variants`, `size` (at most 32 × 32), `sink` (layers under ground),
+`soft` (fills only air: plants). What isn't joined to its lowest part is
+taken off.
+
+A world has `name`, `hint`, `base` (height), `hills` (`scale`, `amount`,
+`ridge`), `layers` from the top, `sea` (`height`, `material`, `shore`,
+`beach`), `peaks` (`height`, `material`), `caves` (`wide`, `apart`, `material`
+up to height `upTo`), `veins` (`material`, `scale`, `above`, `from`, `to`) and
+`things` (`thing`, `every`, `chance`, `on`, `patch`).
+
+Land must lie still, or every chunk is kept as changed: use solids on slopes.
+`go test ./internal/script` checks it.
+
+Changing a world's numbers moves the land under worlds already kept. Give the
+new one another name instead.
+
+## game
+
+| | |
+|---|---|
+| `ball(p, r, what, o)`, `box(a, b, what, o)`, `cone(p, r0, r1, h, what, o)` | draw; `o`: `where` (`"all"`, `"air"`, `"stuff"`), `chance`. Give the number of voxels changed |
+| `change(p, r, { from: to }, chance)` | turn materials into others |
+| `get(p)`, `top(x, y)` | the material there; the height of the ground |
+| `blast(p, power, { throw, fill, fillChance, gentle })` | power up to 28 |
+| `fling(p, v, what)` | one voxel, flying; `v` in voxels a second |
+| `shoot({ from, to, speed, drop, size, color, glow, model, fuse, hit, step })` | models: `fireball`, `frost`, `bomb`, `meteor` |
+| `push(p, r, speed)` | throw players |
+| `sound(name, p, volume)`, `flash(p, r, color)`, `say(text)` | |
+| `after(seconds, fn)`, `repeat(times, seconds, fn)` | |
+| `time`, `random()`, `between(a, b)`, `noise(x, y, z, seed)`, `log(…)` | |
+
+A call may run for a second. One that doesn't end stops all scripts; the world
+goes on without them.
