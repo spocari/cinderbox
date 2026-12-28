@@ -27,8 +27,9 @@ const hudMarkup = `
 <div id="what"><div id="name" class="lit"></div><div id="hint" class="dim"></div></div>
 <div id="stats" class="box"></div>
 <div id="keys" class="dim">
-	<div>WASD walk, Space jump, F fly, Q E turn, - = zoom</div>
-	<div>Wheel or 1-0 picks a spell, mouse casts, [ ] cuts the view, Esc menu</div>
+	<div>WASD walk, Space jump, F fly, left button casts, wheel or 1-0 picks a spell</div>
+	<div>Right drag turns and tilts the camera, or Q E and R V; C puts it back</div>
+	<div>- = zoom, [ ] cut the view, Esc menu</div>
 </div>`
 
 const hudCSS = style + `
@@ -38,7 +39,7 @@ const hudCSS = style + `
 .on { border: 1px solid var(--lit); background: #3a3420; }
 #what { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
 #keys { position: absolute; left: 6px; top: 6px; pointer-events: none; }
-#stats { position: absolute; left: 6px; top: 40px; padding: 6px; color: var(--text); pointer-events: none; }
+#stats { position: absolute; left: 6px; top: 54px; padding: 6px; color: var(--text); pointer-events: none; }
 .off { display: none; }`
 
 type hud struct {

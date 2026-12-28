@@ -79,6 +79,14 @@ section is an `ebistack.Sheet` whose frames are its layers; going through the
 world layer by layer lets players, shots and debris go in between. No terrain
 renderer of its own was needed.
 
+The camera turns all the way round and tilts from 20 to 80 degrees above level.
+Below some 27 degrees walls are taller than two slices fill, so the sides' slice
+is drawn twice: half as many draws again.
+
+Players are drawn among the layers, so what stands before them covers them. The
+covered part shows as an outline: for each few pixels of it, a line towards the
+camera is followed through the voxels (0.4 ms a player).
+
 What can't be seen isn't drawn: buried voxels, layers below the lowest ground
 in a chunk, chunks off screen. Shadows come from a low sun and the height of
 the ground. A cut height hides the layers above it.

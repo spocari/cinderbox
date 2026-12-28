@@ -44,7 +44,9 @@ database.
 | Fly | F; Space up, Shift down |
 | Cast | left button; hold it to pour |
 | Pick a spell | wheel, 1 to 0, or click it |
-| Turn, zoom | Q E, - = |
+| Turn and tilt the camera | drag with the right or middle button; or Q E and R V |
+| Put the camera back | C |
+| Zoom | - = |
 | Cut the world open | [ ] or Page Down, Page Up |
 | Numbers | F3 |
 | Read the rules again | F5 (window, started with `-rules`) |

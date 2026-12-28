@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"time"
@@ -32,10 +33,15 @@ const (
 	slots     = slotsX * (atlasH / slotH)
 )
 
-// slot is a section's place in the texture, and the stack that draws it.
+// maxSlices is the most slices drawn for one layer of voxels. The lower the
+// camera, the taller walls are on the screen and the more it takes to fill
+// them: the sides' slice then comes twice.
+const maxSlices = 3
+
+// slot is a section's place in the texture, and the stacks that draw it.
 type slot struct {
 	sheet  ebistack.Sheet
-	sprite ebistack.Sprite
+	sprite [maxSlices + 1]ebistack.Sprite // by slices drawn for each layer
 	img    *ebiten.Image
 	pix    []byte
 	dirty  uint16 // layers painted and not yet uploaded
@@ -97,18 +103,24 @@ func newTerrain(w *sim.World) *terrain {
 	for i := range slots {
 		at := image.Pt(i%slotsX*slotW, i/slotsX*slotH)
 		s := &slot{img: t.atlas.SubImage(image.Rectangle{Min: at, Max: at.Add(image.Pt(slotW, slotH))}).(*ebiten.Image), pix: make([]byte, 4*slotW*slotH)}
-		var frames []ebistack.Frame
-		for l := range secLayers {
-			var f ebistack.Frame
-			for k := range 2 {
-				p := at.Add(image.Pt((l%4*2+k)*tile, l/4*tile))
-				f.Slices = append(f.Slices, ebistack.Slice{Shading: 1, Image: t.atlas.SubImage(image.Rectangle{Min: p, Max: p.Add(image.Pt(tile, tile))}).(*ebiten.Image)})
+		s.sheet = ebistack.Sheet{FrameWidth: tile, FrameHeight: tile, Stacks: []ebistack.Stack{{Name: "land"}}}
+		for n := 2; n <= maxSlices; n++ {
+			a := ebistack.Animation{Name: fmt.Sprint(n)}
+			for l := range secLayers {
+				part := func(k int) ebistack.Slice {
+					p := at.Add(image.Pt((l%4*2+k)*tile, l/4*tile))
+					return ebistack.Slice{Shading: 1, Image: t.atlas.SubImage(image.Rectangle{Min: p, Max: p.Add(image.Pt(tile, tile))}).(*ebiten.Image)}
+				}
+				var f ebistack.Frame
+				for range n - 1 {
+					f.Slices = append(f.Slices, part(0))
+				}
+				f.Slices = append(f.Slices, part(1))
+				a.AddFrame(f)
 			}
-			frames = append(frames, f)
+			s.sheet.Stacks[0].AddAnimation(a)
+			s.sprite[n] = ebistack.MakeSprite(&s.sheet, "land", a.Name)
 		}
-		s.sheet = ebistack.Sheet{FrameWidth: tile, FrameHeight: tile,
-			Stacks: []ebistack.Stack{{Name: "land", Animations: []ebistack.Animation{{Name: "layers", Frames: frames}}}}}
-		s.sprite = ebistack.MakeSprite(&s.sheet, "land", "layers")
 		t.free = append(t.free, s)
 	}
 	for i := range w.Rules.Materials {
@@ -539,12 +551,19 @@ func (t *terrain) drawLayer(dst *ebiten.Image, cam *camera, ps []*patch, z int) 
 		if s == nil {
 			continue
 		}
-		s.sprite.SetFrame(z % secLayers)
-		s.sprite.Rotation, s.sprite.Scale = cam.angle, cam.scale
-		s.sprite.SliceDistance = rise / 2
+		sp := &s.sprite[cam.slices]
+		sp.SetFrame(z % secLayers)
+		sp.Rotation, sp.Scale = cam.angle, cam.scale
+		sp.SliceDistance = cam.rise / float64(cam.slices)
 		var op ebiten.DrawImageOptions
-		op.GeoM.Scale(1, squash)
+		op.GeoM.Scale(1, cam.squash)
 		op.GeoM.Translate(cam.project(float64(p.c.X*tile+tile/2), float64(p.c.Y*tile+tile/2), float64(z)))
-		s.sprite.Draw(dst, &op)
+		sp.Draw(dst, &op)
 	}
+}
+
+// opaqueAt reports whether a voxel can't be seen through, as far as it is
+// shown.
+func (t *terrain) opaqueAt(x, y, z int) bool {
+	return z < t.cut && t.opaque[t.w.Get(x, y, z).Mat()%sim.MaxMaterials]
 }

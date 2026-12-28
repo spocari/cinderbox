@@ -19,6 +19,8 @@ type models struct {
 	sprites map[string]*ebistack.Sprite // by model and animation
 	light   *ebiten.Image
 	white   *ebiten.Image
+	body    *ebiten.Image // a player's shape, in one colour
+	edge    *ebiten.Image // the line around it
 	v       []ebiten.Vertex
 	ix      []uint16
 }
@@ -63,25 +65,22 @@ const modelScale = 0.5
 // slab draws the slices of a model that lie in layer z of the world, so that
 // the layers above cover them. The model's foot is at x, y, foot. This is
 // ebistack.Sprite.Draw taken apart, for one part of the stack at a time.
-func (m *models) slab(dst *ebiten.Image, cam *camera, s *ebistack.Sprite, x, y, foot, angle, size float64, z int, alpha float32) {
+func (m *models) slab(dst *ebiten.Image, cam *camera, s *ebistack.Sprite, x, y, foot, angle, size float64, z int) {
 	step := modelScale * size
 	for k, slice := range s.Slices() {
 		h := foot + float64(k)*step
 		if z >= 0 && int(math.Floor(h)) != z {
 			continue
 		}
-		for half := range 2 {
+		for n := range cam.slices {
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(-float64(m.sheet.FrameWidth)/2, -float64(m.sheet.FrameHeight)/2)
 			op.GeoM.Scale(cam.scale*step, cam.scale*step)
 			op.GeoM.Rotate(cam.angle + angle)
-			op.GeoM.Scale(1, squash)
-			op.GeoM.Translate(cam.project(x, y, h+float64(half)*step/2))
-			if half == 0 {
+			op.GeoM.Scale(1, cam.squash)
+			op.GeoM.Translate(cam.project(x, y, h+float64(n)*step/float64(cam.slices)))
+			if n < cam.slices-1 {
 				op.ColorScale.Scale(0.78, 0.78, 0.8, 1)
-			}
-			if alpha < 1 {
-				op.ColorScale.ScaleAlpha(alpha)
 			}
 			dst.DrawImage(slice.Image, op)
 		}
@@ -98,7 +97,7 @@ func (m *models) quads(dst *ebiten.Image, cam *camera, qs []quad) {
 	if len(qs) == 0 {
 		return
 	}
-	w, h := float32(cam.scale*0.6), float32(cam.scale*0.62)
+	w, h := float32(cam.scale*0.6), float32(cam.scale*0.45*(cam.squash+cam.rise))
 	m.v, m.ix = m.v[:0], m.ix[:0]
 	flush := func() {
 		if len(m.ix) > 0 {
@@ -126,7 +125,7 @@ func (m *models) quads(dst *ebiten.Image, cam *camera, qs []quad) {
 func (m *models) shine(dst *ebiten.Image, x, y, r float64, cr, cg, cb float32) {
 	op := &ebiten.DrawImageOptions{Blend: ebiten.BlendLighter, Filter: ebiten.FilterLinear}
 	op.GeoM.Translate(-32, -32)
-	op.GeoM.Scale(r/32, r/32*0.8)
+	op.GeoM.Scale(r/32, r/32*0.85)
 	op.GeoM.Translate(x, y)
 	op.ColorScale.Scale(cr, cg, cb, 0)
 	dst.DrawImage(m.light, op)
@@ -197,7 +196,7 @@ func (p *play) drawThings(dst *ebiten.Image, z int) {
 				layer = z
 			}
 		}
-		p.a.models.slab(dst, &p.cam, p.spriteOf(&ps[i]), x, y, foot, ps[i].Face, 1, layer, 1)
+		p.a.models.slab(dst, &p.cam, p.spriteOf(&ps[i]), x, y, foot, ps[i].Face, 1, layer)
 	}
 	for _, s := range p.scene.Shots() {
 		at := [3]float64{s.X, s.Y, s.Z}
@@ -215,7 +214,7 @@ func (p *play) drawThings(dst *ebiten.Image, z int) {
 			if last && foot >= float64(z) {
 				l = -1
 			}
-			p.a.models.slab(dst, &p.cam, sp, at[0], at[1], foot, float64(p.ticks)*0.2, size, l, 1)
+			p.a.models.slab(dst, &p.cam, sp, at[0], at[1], foot, float64(p.ticks)*0.2, size, l)
 		} else if int(at[2]) == z || last && at[2] > float64(z) {
 			x, y := p.cam.project(at[0], at[1], at[2])
 			vector.FillCircle(dst, float32(x), float32(y), float32(s.Size*p.cam.scale), rgb(s.Color, 255), true)
@@ -262,14 +261,6 @@ func (p *play) drawLight(dst *ebiten.Image) {
 		k := float32((1 - f.age) * (1 - f.age))
 		c := rgb(f.col, 255)
 		m.shine(dst, x, y, f.r*(0.6+0.6*f.age)*s, float32(c.R)/255*k, float32(c.G)/255*k, float32(c.B)/255*k)
-	}
-	// Whoever is behind something shows through it faintly.
-	ps := p.scene.Players()
-	for i := range ps {
-		if ps[i].ID == p.me {
-			x, y, z := p.placeOf(&ps[i])
-			m.slab(dst, &p.cam, p.spriteOf(&ps[i]), x, y, z, ps[i].Face, 1, -1, 0.25)
-		}
 	}
 }
 

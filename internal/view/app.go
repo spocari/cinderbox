@@ -193,7 +193,8 @@ func (a *App) reload() {
 			a.log(err.Error())
 			return
 		}
-		n.cam, n.pick, n.fly = p.cam, min(p.pick, len(e.Spells)-1), p.fly
+		n.cam, n.turn, n.tilt, n.zoom = p.cam, p.turn, p.tilt, p.zoom
+		n.pick, n.fly = min(p.pick, len(e.Spells)-1), p.fly
 		a.play = n
 	}
 	a.say("Rules read again")
@@ -222,6 +223,10 @@ type play struct {
 	hud    *hud
 	cam    camera
 	turn   float64 // where the camera's angle is going
+	tilt   float64 // and its pitch
+	drag   bool    // the mouse is turning the camera
+	mx, my int     // where it was
+	runs   []run
 	zoom   float64
 	pick   int
 	fly    bool
@@ -250,12 +255,15 @@ type flash struct {
 	col             uint32
 }
 
+// turn0 is the angle a world is first seen at.
+const turn0 = math.Pi / 4
+
 func newPlay(a *App, files store.Files, world, seed string) (*play, error) {
 	g, err := game.Open(a.engine, files, game.Options{World: world, Seed: seed, Radius: a.opt.Radius}, a.log)
 	if err != nil {
 		return nil, err
 	}
-	p := &play{a: a, files: files, g: g, scene: g, zoom: 4, turn: math.Pi / 4, first: true}
+	p := &play{a: a, files: files, g: g, scene: g, zoom: 4, turn: turn0, tilt: pitch0, first: true}
 	if p.me, err = g.Join(a.opt.Name); err != nil {
 		return nil, err
 	}
@@ -263,7 +271,7 @@ func newPlay(a *App, files store.Files, world, seed string) (*play, error) {
 	if p.hud, err = newHUD(p); err != nil {
 		return nil, err
 	}
-	p.cam = camera{angle: p.turn, scale: p.zoom}
+	p.cam = camera{angle: p.turn, pitch: p.tilt, scale: p.zoom}
 	p.follow()
 	p.from = p.to
 	p.cam.x, p.cam.y, p.cam.z = p.to[0], p.to[1], p.to[2]+4
@@ -310,7 +318,28 @@ func (p *play) update() {
 	if k(ebiten.KeyE) {
 		p.turn += 0.03
 	}
-	p.cam.angle += (p.turn - p.cam.angle) * 0.25
+	if k(ebiten.KeyR) {
+		p.tilt += 0.02
+	}
+	if k(ebiten.KeyV) {
+		p.tilt -= 0.02
+	}
+	// Dragging with the right or middle button takes the land along: sideways
+	// turns it, up and down tips it.
+	mx, my := ebiten.CursorPosition()
+	hold := ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle)
+	if hold && p.drag {
+		p.turn -= float64(mx-p.mx) * 0.012
+		p.tilt += float64(my-p.my) * 0.008
+	}
+	p.drag, p.mx, p.my = hold, mx, my
+	if hit(ebiten.KeyC) { // back to how it was, the short way round
+		p.turn = turn0 + math.Round((p.turn-turn0)/(2*math.Pi))*2*math.Pi
+		p.tilt = pitch0
+	}
+	p.tilt = min(max(p.tilt, pitchMin), pitchMax)
+	p.cam.angle += (p.turn - p.cam.angle) * 0.35
+	p.cam.pitch += (p.tilt - p.cam.pitch) * 0.35
 	if hit(ebiten.KeyMinus) {
 		p.zoom = max(2, p.zoom-1)
 	}
@@ -394,7 +423,6 @@ func (p *play) update() {
 	p.cam.y += (at[1] - p.cam.y) * 0.15
 	p.cam.z += (at[2] + 4 - p.cam.z) * 0.08
 	p.cam.set(p.a.w, p.a.h)
-	mx, my := ebiten.CursorPosition()
 	p.aim, p.aimed = p.cam.pick(p.scene.World(), float64(mx), float64(my), p.land.cut)
 
 	keep := p.flash[:0]
@@ -476,6 +504,7 @@ func (p *play) draw(dst *ebiten.Image) {
 		p.drawThings(dst, z)
 	}
 	p.drawLight(dst)
+	p.drawOutlines(dst)
 	p.drawAim(dst)
 	p.hud.draw(dst)
 	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1

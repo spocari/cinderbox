@@ -3,6 +3,7 @@ package view
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -57,7 +58,7 @@ func TestDrawsBeforeUpdate(t *testing.T) {
 }
 
 func TestCameraThereAndBack(t *testing.T) {
-	c := camera{x: 10, y: -20, z: 7, angle: 0.8, scale: 4}
+	c := camera{x: 10, y: -20, z: 7, angle: 0.8, pitch: 0.9, scale: 4}
 	c.set(640, 360)
 	for _, p := range [][3]float64{{0, 0, 0}, {33.5, -7, 20}, {-100, 50, 3}} {
 		sx, sy := c.project(p[0], p[1], p[2])
@@ -144,5 +145,80 @@ func BenchmarkUpdateRain(b *testing.B) {
 		}
 		p.update()
 		i++
+	}
+}
+
+// An outline is for what is hidden, and only that.
+func TestOutlinesOnlyWhatIsHidden(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	w := p.scene.World()
+	for y := -100; y <= 100; y++ { // room to stand free, however low the camera
+		for x := -100; x <= 100; x++ {
+			for z := 17; z < sim.Height; z++ {
+				w.Set(x, y, z, sim.Air)
+			}
+		}
+	}
+	p.look(time.Minute)
+	p.to = [3]float64{0.5, 0.5, 17}
+	p.from = p.to
+	covered := func() int {
+		n := 0
+		for _, r := range p.covered(0.5, 0.5, 17, 61, 90, 30, 70, nil) {
+			n += r.x1 - r.x0
+		}
+		return n
+	}
+	for _, pitch := range []float64{pitchMin, pitch0, 1, pitchMax} {
+		for angle := 0.0; angle < 6.3; angle += 0.7 {
+			p.cam.angle, p.cam.pitch = angle, pitch
+			p.cam.set(a.w, a.h)
+			if n := covered(); n != 0 {
+				t.Fatalf("in the open at pitch %.1f, angle %.1f: %d pixels are hidden", pitch, angle, n)
+			}
+		}
+	}
+	p.cam.angle, p.cam.pitch = 0, pitch0 // looking along -y: what is at +y is in front
+	p.cam.set(a.w, a.h)
+	wall := func(y int, m sim.Mat) {
+		for x := -20; x <= 20; x++ {
+			for z := 17; z < 40; z++ {
+				w.Set(x, y, z, m)
+			}
+		}
+	}
+	wall(-5, sim.Bedrock)
+	if n := covered(); n != 0 {
+		t.Fatalf("a wall behind hides %d pixels", n)
+	}
+	wall(-5, sim.Air)
+	wall(5, sim.Bedrock)
+	p.look(time.Minute)
+	if covered() < 61*14 {
+		t.Fatalf("a wall in front hides only %d pixels", covered())
+	}
+	full := covered()
+	for _, pitch := range []float64{pitchMin, 0.4, pitch0, 0.6} {
+		p.cam.pitch = pitch
+		p.cam.set(a.w, a.h)
+		if n := covered(); n < full*3/4 {
+			t.Errorf("at pitch %.1f a wall one voxel thick hides %d pixels, %d at %.1f", pitch, n, full, pitch0)
+		}
+	}
+	p.land.cut = 18
+	if n := covered(); n != 0 {
+		t.Fatalf("a wall cut away hides %d pixels", n)
+	}
+	p.land.cut = sim.Height
+	dst := ebiten.NewImage(a.w, a.h)
+	p.draw(dst)
+}
+
+func BenchmarkCovered(b *testing.B) {
+	a := app(b, "Meadows")
+	p := a.play
+	for b.Loop() {
+		p.runs = p.covered(p.to[0], p.to[1], p.to[2], 100, 90, 50, 70, p.runs[:0])
 	}
 }
