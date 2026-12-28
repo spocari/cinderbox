@@ -1,0 +1,170 @@
+package script
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"cinderbox/internal/gen"
+	"cinderbox/internal/sim"
+	"cinderbox/rules"
+)
+
+func load(t testing.TB) *Engine {
+	t.Helper()
+	e, err := Load(rules.FS, func(s string) { t.Error(s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// around loads n×n chunks about 0, 0.
+func around(w *sim.World, n int) {
+	for y := range n {
+		for x := range n {
+			w.Load(sim.At{X: x - n/2, Y: y - n/2}, nil)
+		}
+	}
+}
+
+// Land that moved by itself would give every chunk a delta.
+func TestGeneratedLandIsStill(t *testing.T) {
+	e := load(t)
+	for i := range e.Worlds {
+		for _, seed := range []uint32{1, 2, 77} {
+			w := sim.New(e.Rules, &gen.World{Spec: &e.Worlds[i].Spec, Seed: seed}, uint64(seed))
+			w.RandomTicks = 0 // grass may grow
+			around(w, 11)
+			steps := 0
+			for steps < 200 && !w.Asleep() {
+				w.Step()
+				steps++
+			}
+			n, chunks := 0, 0
+			what := map[string]int{}
+			for _, c := range w.Chunks() {
+				d := c.Delta()
+				n += len(d)
+				if len(d) > 0 {
+					chunks++
+					base := make([]sim.Mat, sim.ChunkVoxels)
+					(&gen.World{Spec: &e.Worlds[i].Spec, Seed: seed}).Generate(c.At, (*[sim.ChunkVoxels]sim.Mat)(base))
+					for _, x := range d {
+						what[e.Rules.Materials[base[x.I]].Name+" -> "+e.Rules.Materials[x.M].Name]++
+					}
+				}
+			}
+			// A lump of rock afloat in an oil pocket may still drop.
+			if n > 10 || steps == 200 {
+				t.Errorf("%s, seed %d: %d voxels in %d chunks moved, asleep after %d steps: %v", e.Worlds[i].Name, seed, n, chunks, steps, what)
+			}
+		}
+	}
+}
+
+func TestSpellsCast(t *testing.T) {
+	e := load(t)
+	h := &fakeHost{w: sim.New(e.Rules, &gen.World{Spec: &e.Worlds[0].Spec, Seed: 1}, 1)}
+	around(h.w, 5)
+	e.Attach(h)
+	for i, s := range e.Spells {
+		if len(s.Icon) != 12 {
+			t.Errorf("%s: icon has %d rows", s.Name, len(s.Icon))
+		}
+		for _, r := range s.Icon {
+			if len(r) != 12 {
+				t.Errorf("%s: icon row %q isn't 12 wide", s.Name, r)
+			}
+			for _, c := range r {
+				if c != '.' && s.Colors[string(c)] == "" {
+					t.Errorf("%s: icon has %q without a colour", s.Name, c)
+				}
+			}
+		}
+		before := h.w.Hash() + uint64(len(h.shots))
+		to := [3]float64{3, 3, float64(Top(h.w, 3, 3))}
+		e.Cast(i, to, [3]float64{0, 0, 30}, true)
+		for range 10 {
+			h.w.Step()
+			h.ticks++
+			e.Tick()
+		}
+		for _, s := range h.shots {
+			e.Fly(s.ID, 1, 1, 30)
+			e.Hit(s.ID, 3, 3, 24)
+		}
+		h.shots = nil
+		if h.w.Hash() == before {
+			t.Errorf("%s did nothing", s.Name)
+		}
+	}
+	for range 400 {
+		h.ticks++
+		e.Tick()
+	}
+	if e.timers != 0 {
+		t.Errorf("%d timers are left", e.timers)
+	}
+}
+
+type fakeHost struct {
+	w     *sim.World
+	ticks int
+	shots []Shot
+}
+
+func (h *fakeHost) Sim() *sim.World                       { return h.w }
+func (h *fakeHost) Time() float64                         { return float64(h.ticks) / StepsPerSecond }
+func (h *fakeHost) Shoot(s Shot)                          { h.shots = append(h.shots, s) }
+func (h *fakeHost) Push(x, y, z, r, speed float64)        {}
+func (h *fakeHost) Sound(name string, x, y, z, v float64) {}
+func (h *fakeHost) Flash(x, y, z, r float64, c uint32)    {}
+func (h *fakeHost) Say(string)                            {}
+
+func TestMistakesAreNamed(t *testing.T) {
+	for src, want := range map[string]string{
+		`material("a", {kind: "solid"})`:                                                      "reach",
+		`material("a", {kind: "powder", colors: ["#123456"], densty: 4})`:                     "densty",
+		`material("a", {kind: "powder", colors: ["#123456"]}); react("a", "b", {chance: 1})`:  `"b"`,
+		`material("a", {kind: "powder", colors: ["#123456"]}); react("a", "#x", {chance: 1})`: "#x",
+		`material("a", {kind: "jelly", colors: ["#123456"]})`:                                 "jelly",
+		`spell({name: "x"})`:                    "cast",
+		`world({name: "w", layers: [["mud"]]})`: "mud",
+		`let x = ;`:                             "1.js",
+	} {
+		_, err := Load(fstest.MapFS{"1.js": {Data: []byte(src)}}, func(string) {})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v doesn't name %s", src, err, want)
+		}
+	}
+}
+
+func BenchmarkLoad(b *testing.B) {
+	for b.Loop() {
+		load(b)
+	}
+}
+
+func BenchmarkGenerate(b *testing.B) {
+	e := load(b)
+	var out [sim.ChunkVoxels]sim.Mat
+	for i := range e.Worlds {
+		b.Run(e.Worlds[i].Name, func(b *testing.B) {
+			g := &gen.World{Spec: &e.Worlds[i].Spec, Seed: 5}
+			n := 0
+			for b.Loop() {
+				g.Generate(sim.At{X: n % 50, Y: n / 50}, &out)
+				n++
+			}
+		})
+	}
+}
+
+// What it would cost to ask a script about every voxel.
+func BenchmarkScriptCall(b *testing.B) {
+	e := load(b)
+	for b.Loop() {
+		e.Fly(0, 1, 2, 3)
+	}
+}

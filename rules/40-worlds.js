@@ -1,0 +1,124 @@
+// Things that stand in the world, and the worlds. A thing's build(g, n) draws
+// it once for each variant when the game starts; the world generator then
+// only copies them, so land is made fast and the same for everyone.
+
+const roll = (g, a, b) => Math.floor(g.between(a, b + 1));
+
+thing("oak", {
+	variants: 6, size: [19, 19, 24], sink: 3, soft: true,
+	build(g) {
+		const h = roll(g, 9, 13);
+		g.cone({ x: 0, y: 0, z: 0 }, 1.6, 1.1, h, "wood");
+		for (let i = 0; i < 4; i++) {
+			const a = { x: roll(g, -3, 3), y: roll(g, -3, 3), z: h + roll(g, -2, 3) };
+			g.ball(a, g.between(3.2, 4.6), "leaves", { where: "air", chance: 0.93 });
+		}
+		g.ball({ x: 0, y: 0, z: h + 1 }, 4.5, "leaves", { where: "air" });
+	},
+});
+
+thing("pine", {
+	variants: 6, size: [15, 15, 30], sink: 3, soft: true,
+	build(g) {
+		const h = roll(g, 16, 23);
+		g.cone({ x: 0, y: 0, z: 0 }, 1.3, 0.8, h - 1, "wood");
+		for (let z = 7, k = 0; z < h + 2; z += 3, k++)
+			g.cone({ x: 0, y: 0, z }, Math.max(1.5, 5.8 - k * 0.8), 0.7, 5, "leaves", { where: "air" });
+	},
+});
+
+thing("bush", {
+	variants: 4, size: [9, 9, 6], sink: 1, soft: true,
+	build(g) { g.ball({ x: 0, y: 0, z: 1 }, g.between(1.6, 3), "leaves"); },
+});
+
+thing("boulder", {
+	variants: 5, size: [13, 13, 12], sink: 3, soft: true,
+	build(g) {
+		g.ball({ x: 0, y: 0, z: 3 }, g.between(2.5, 4.5), "stone");
+		g.ball({ x: roll(g, -2, 2), y: roll(g, -2, 2), z: 3 }, g.between(2, 3.5), "stone");
+	},
+});
+
+thing("cabin", {
+	variants: 4, size: [21, 21, 24], sink: 6,
+	build(g, n) {
+		const w = 6 + n % 2, d = 7, f = 6;
+		g.box({ x: -w, y: -d, z: 0 }, { x: w, y: d, z: f - 1 }, "stone");
+		g.box({ x: -w, y: -d, z: f }, { x: w, y: d, z: f + 8 }, "planks");
+		g.box({ x: -w + 1, y: -d + 1, z: f }, { x: w - 1, y: d - 1, z: f + 8 }, "air");
+		for (const x of [-w, w]) for (const y of [-d, d]) g.box({ x, y, z: f }, { x, y, z: f + 8 }, "wood");
+		g.box({ x: -1, y: -d, z: f }, { x: 1, y: -d, z: f + 5 }, "air");
+		for (const y of [-3, 3]) for (const x of [-w, w]) g.box({ x, y: y - 1, z: f + 3 }, { x, y: y + 1, z: f + 5 }, "glass");
+		for (let i = 0; i <= w + 1; i++) {
+			g.box({ x: -w - 1 + i, y: -d - 1, z: f + 9 + i }, { x: w + 1 - i, y: d + 1, z: f + 9 + i }, "wood", { chance: 1 });
+			if (i > 0 && i < w) g.box({ x: -w + i, y: -d + 1, z: f + 8 + i }, { x: w - i, y: d - 1, z: f + 8 + i }, "air");
+		}
+		if (n > 1) g.box({ x: w - 2, y: d - 2, z: f }, { x: w - 1, y: d - 1, z: f + 1 }, "tnt");
+	},
+});
+
+thing("tower", {
+	variants: 3, size: [17, 17, 40], sink: 6,
+	build(g, n) {
+		const f = 6, h = 22 + n * 4;
+		g.cone({ x: 0, y: 0, z: 0 }, 7, 6.5, f + h, "brick");
+		g.cone({ x: 0, y: 0, z: f }, 5, 5, h, "air");
+		for (let z = f + 9; z < f + h; z += 9) g.cone({ x: 0, y: 0, z }, 5, 5, 1, "planks");
+		g.cone({ x: 0, y: 0, z: f + h }, 7.5, 7.5, 1, "stone");
+		for (let a = 0; a < 8; a++) {
+			const x = Math.round(7 * Math.cos(a * Math.PI / 4)), y = Math.round(7 * Math.sin(a * Math.PI / 4));
+			g.box({ x, y, z: f + h + 1 }, { x, y, z: f + h + 2 }, "stone");
+		}
+		g.box({ x: -1, y: -8, z: f }, { x: 1, y: -4, z: f + 5 }, "air");
+	},
+});
+
+const veins = [
+	{ material: "firestone", scale: 9, above: 0.72, from: 3, to: 24 },
+	{ material: "oil", scale: 14, above: 0.7, from: 3, to: 14 },
+	{ material: "charcoal", scale: 11, above: 0.66, from: 4, to: 30 },
+	{ material: "water", scale: 16, above: 0.78, from: 8, to: 24 },
+];
+
+world({
+	name: "Meadows", hint: "Hills, lakes, woods, cabins and towers",
+	base: 22, hills: [{ scale: 170, amount: 11 }, { scale: 60, amount: 5 }, { scale: 18, amount: 1.4 }],
+	layers: [["grass", 1], ["soil", 3], ["stone"]],
+	sea: { height: 17, material: "water", shore: "beach", beach: 1 },
+	peaks: { height: 38, material: "snowpack" },
+	caves: { wide: 0.08, apart: 28, material: "lava", upTo: 4 },
+	veins,
+	things: [
+		{ thing: "oak", every: 13, chance: 0.6, on: ["grass"], patch: 90 },
+		{ thing: "bush", every: 17, chance: 0.4, on: ["grass"] },
+		{ thing: "boulder", every: 40, chance: 0.35, on: ["grass", "beach"] },
+		{ thing: "cabin", every: 90, chance: 0.6, on: ["grass"] },
+		{ thing: "tower", every: 150, chance: 0.6, on: ["grass"] },
+	],
+});
+
+world({
+	name: "Highlands", hint: "Ridges, snow and pines over a frozen lake",
+	base: 26, hills: [{ scale: 140, amount: 14, ridge: true }, { scale: 40, amount: 5 }, { scale: 14, amount: 1.2 }],
+	layers: [["grass", 1], ["soil", 2], ["stone"]],
+	sea: { height: 18, material: "ice", shore: "stone", beach: 1 },
+	peaks: { height: 34, material: "snowpack" },
+	caves: { wide: 0.09, apart: 26, material: "lava", upTo: 5 },
+	veins,
+	things: [
+		{ thing: "pine", every: 10, chance: 0.6, on: ["grass", "snowpack"], patch: 70 },
+		{ thing: "boulder", every: 26, chance: 0.5, on: ["grass", "snowpack", "stone"] },
+		{ thing: "tower", every: 130, chance: 0.6, on: ["grass", "snowpack"] },
+	],
+});
+
+world({
+	name: "Proving ground", hint: "Flat, for trying things out",
+	base: 16, hills: [],
+	layers: [["sand", 2], ["stone"]],
+	things: [
+		{ thing: "cabin", every: 48, chance: 0.7, on: ["sand"] },
+		{ thing: "tower", every: 64, chance: 0.6, on: ["sand"] },
+	],
+});
