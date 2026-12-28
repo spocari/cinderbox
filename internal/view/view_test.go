@@ -8,6 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"cinderbox/internal/game"
+	"cinderbox/internal/script"
 	"cinderbox/internal/sim"
 	"cinderbox/internal/store"
 	"cinderbox/rules"
@@ -220,5 +221,135 @@ func BenchmarkCovered(b *testing.B) {
 	p := a.play
 	for b.Loop() {
 		p.runs = p.covered(p.to[0], p.to[1], p.to[2], 100, 90, 50, 70, p.runs[:0])
+	}
+}
+
+// check compares what every chunk on screen shows with what a painter that
+// starts from nothing makes of it.
+func check(t *testing.T, p *play, when string) {
+	t.Helper()
+	for range 200 { // time to catch up, with nothing going on
+		p.look(4 * time.Millisecond)
+	}
+	fresh := newTerrain(p.scene.World())
+	fresh.cut = p.land.cut
+	fresh.update(p.order, time.Minute)
+	black, wrong := 0, 0
+	for _, c := range p.order {
+		a, b := p.land.patches[c.At], fresh.patches[c.At]
+		bad := false
+		for z := b.low; z <= b.high; z++ {
+			has := a.shown>>z&1 != 0 && a.slots[z/secLayers] != nil
+			if b.shown>>z&1 != 0 && !has {
+				black++
+				bad = true
+				break
+			}
+		}
+		if bad {
+			continue
+		}
+		wrong += missing(a, b)
+	}
+	if black > 0 || wrong > 0 {
+		t.Errorf("%s: of %d chunks on screen %d miss layers; %d voxels are left out", when, len(p.order), black, wrong)
+	}
+}
+
+// missing counts the voxels one patch shows and the other leaves out.
+// Shades may differ: they depend on chunks off the screen.
+func missing(has, want *patch) int {
+	n := 0
+	for i, b := range want.slots {
+		if b == nil {
+			continue
+		}
+		for k := 3; k < len(b.pix); k += 4 {
+			l := k/4/slotW/tile*4 + k/4%slotW/(2*tile)
+			if want.shown>>(i*secLayers+l)&1 != 0 && b.pix[k] != 0 && has.slots[i].pix[k] == 0 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestNoChunkStaysBlack(t *testing.T) {
+	a := app(t, "Meadows")
+	a.opt.Radius = 6
+	a.start("Meadows", "7")
+	p := a.play
+	check(t, p, "at the start")
+
+	p.cam.scale, p.zoom = 2, 2
+	p.cam.pitch, p.tilt = pitchMin, pitchMin
+	p.cam.set(a.w, a.h)
+	check(t, p, "zoomed out")
+
+	for i := range 600 { // fly, with the camera turning
+		p.g.Step(map[uint8]game.Input{p.me: {Move: [2]float64{1, 0.3}, Fly: true, Up: i < 40}})
+		p.follow()
+		p.cam.x, p.cam.y, p.cam.z = p.to[0], p.to[1], p.to[2]
+		p.cam.angle += 0.01
+		p.cam.set(a.w, a.h)
+		p.look(time.Millisecond)
+	}
+	check(t, p, "after flying")
+
+	// Holes across the borders of chunks.
+	x, y := int(p.to[0])&^31, int(p.to[1])&^31
+	w := p.scene.World()
+	for i := range 4 {
+		w.Blast(x+i*32, y+i*11, script.Top(w, x+i*32, y+i*11), 12, sim.Shape{})
+	}
+	for range 60 {
+		p.g.Step(nil)
+		p.look(4 * time.Millisecond)
+	}
+	check(t, p, "after blasts")
+}
+
+// Digging on one side of a border shows what was buried on the other.
+func TestDiggingAtABorderShowsTheOtherSide(t *testing.T) {
+	a := app(t, "Meadows")
+	p := a.play
+	w := p.scene.World()
+	check(t, p, "before")
+	for _, x := range []int{31, -32} {
+		for y := range 8 {
+			for top, z := script.Top(w, x, y+4), 0; z < 7; z++ {
+				w.Set(x, y+4, top-z, sim.Air)
+			}
+		}
+	}
+	check(t, p, "after digging")
+}
+
+// Land that never stops changing must not keep the rest from being painted.
+func TestBusyLandDoesNotStarveNew(t *testing.T) {
+	a := app(t, "Meadows")
+	p := a.play
+	p.land = newTerrain(p.scene.World()) // nothing painted yet
+	busy := p.order[:4]                  // the nearest
+	for range len(p.order) + 5 {
+		for _, c := range busy {
+			for z := 1; z < 40; z++ {
+				p.scene.World().Set(c.X*tile+5, c.Y*tile+5, z, sim.Mat(z&1))
+			}
+		}
+		p.look(0) // time for one chunk only
+	}
+	for _, c := range p.order {
+		if p.land.patches[c.At].painted == 0 {
+			t.Fatalf("chunk %v was never painted", c.At)
+		}
+	}
+}
+
+func BenchmarkAddPage(b *testing.B) {
+	a := app(b, "Meadows")
+	for b.Loop() {
+		a.play.land.addPage()
+		a.play.land.free = a.play.land.free[:0]
 	}
 }

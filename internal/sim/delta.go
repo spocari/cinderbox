@@ -70,7 +70,7 @@ func (w *World) Apply(at At, d Delta) {
 		if e.M != Air {
 			c.cells[i] = Cell(e.M) | tintAt(bx+x, by+y, z)
 		}
-		c.drawn |= 1 << uint(z)
+		c.redraw(x, y, z)
 		c.edited = true
 	}
 }

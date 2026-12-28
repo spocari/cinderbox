@@ -319,6 +319,9 @@ func (w *World) Unload(at At) Delta {
 	d := c.Delta()
 	delete(w.chunks, at)
 	w.order = slices.DeleteFunc(w.order, func(o *Chunk) bool { return o == c })
+	for _, k := range [4]int{1, 3, 5, 7} {
+		c.near[k].drawn = ^uint64(0) // their sides show now
+	}
 	w.link(c, w.wall)
 	if w.last == c {
 		w.last = w.wall
@@ -404,10 +407,27 @@ func (c *Chunk) cell(x, y, z int) Cell {
 func (c *Chunk) put(x, y, z int, v Cell) {
 	n, i := c.look(x, y, z)
 	n.cells[i] = v
-	n.drawn |= 1 << uint(z)
+	n.redraw(x&chunkMask, y&chunkMask, z)
 	n.touched[i>>6] |= 1 << (i & 63)
 	n.writes, n.edited = true, true
 	n.wake(x&chunkMask, y&chunkMask, z)
+}
+
+// redraw marks a voxel's layer as looking different. At a chunk's border that
+// goes for the neighbour too: what was hidden there may show now.
+func (c *Chunk) redraw(x, y, z int) {
+	bit := uint64(1) << uint(z)
+	c.drawn |= bit
+	if x == 0 {
+		c.near[3].drawn |= bit
+	} else if x == chunkMask {
+		c.near[5].drawn |= bit
+	}
+	if y == 0 {
+		c.near[1].drawn |= bit
+	} else if y == chunkMask {
+		c.near[7].drawn |= bit
+	}
 }
 
 // wake has a voxel of this chunk and its 26 neighbours looked at in the

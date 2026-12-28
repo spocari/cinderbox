@@ -73,8 +73,10 @@ trusting nobody's input more than now.
 ## Drawing
 
 The land is one sprite stack drawn by ebistack: each layer of the world is a
-slice. Sections of 16 layers get a slot in one 4096 × 2048 texture, two slices
-for each layer (sides, tops), painted again when voxels in them change. A
+slice. Sections of 8 layers get a slot in a 2048 × 2048 texture, two slices for
+each layer (sides, tops), painted again when voxels in them change; there are as
+many textures as the view needs. Painting has 4 ms a frame: land never painted
+comes first, then what has waited longest. A
 section is an `ebistack.Sheet` whose frames are its layers; going through the
 world layer by layer lets players, shots and debris go in between. No terrain
 renderer of its own was needed.

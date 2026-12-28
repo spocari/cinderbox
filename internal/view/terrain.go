@@ -1,9 +1,11 @@
 package view
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -16,21 +18,20 @@ import (
 // slice, and ebistack draws it. What a stack usually has painted, this one
 // has painted anew whenever voxels change.
 //
-// Chunks are cut into sections of 16 layers. A section that shows gets a slot
-// in one big texture, with two slices for each layer: the voxels' sides, and
+// Chunks are cut into sections of 8 layers. A section that shows gets a slot
+// in a big texture, of which there are as many as the view needs, with two slices for each layer: the voxels' sides, and
 // half a voxel higher their tops. A section is an ebistack.Sheet whose frames
 // are its layers, so that drawing can go through the world layer by layer and
 // put players and debris in between.
 const (
-	secLayers = 16
+	secLayers = 8
 	secCount  = sim.Height / secLayers
 	tile      = sim.ChunkSize
 	slotW     = 8 * tile // four layers across, each two slices
-	slotH     = 4 * tile
-	atlasW    = 4096
-	atlasH    = 2048
-	slotsX    = atlasW / slotW
-	slots     = slotsX * (atlasH / slotH)
+	slotH     = 2 * tile
+	pageSize  = 2048
+	slotsX    = pageSize / slotW
+	slots     = slotsX * (pageSize / slotH)
 )
 
 // maxSlices is the most slices drawn for one layer of voxels. The lower the
@@ -44,24 +45,25 @@ type slot struct {
 	sprite [maxSlices + 1]ebistack.Sprite // by slices drawn for each layer
 	img    *ebiten.Image
 	pix    []byte
-	dirty  uint16 // layers painted and not yet uploaded
+	dirty  uint8 // layers painted and not yet uploaded
 }
 
 // patch is how a chunk looks.
 type patch struct {
-	c      *sim.Chunk
-	slots  [secCount]*slot
-	stale  uint64 // layers to paint
-	shown  uint64 // layers with something to see
-	tops   [tile * tile]int8
-	shade  [tile * tile]int8 // up to this height the sun doesn't reach
-	low    int               // nothing below this can be seen
-	high   int
-	cut    int
-	glows  []glow
-	fresh  bool // tops and shade have never been worked out
-	reckon bool // they may have changed
-	seen   int
+	c       *sim.Chunk
+	slots   [secCount]*slot
+	stale   uint64 // layers to paint
+	shown   uint64 // layers with something to see
+	tops    [tile * tile]int8
+	shade   [tile * tile]int8 // up to this height the sun doesn't reach
+	low     int               // nothing below this can be seen
+	high    int
+	cut     int
+	glows   []glow
+	fresh   bool // tops and shade have never been worked out
+	reckon  bool // they may have changed
+	seen    int
+	painted int // when it last was; 0: never
 }
 
 type glow struct {
@@ -72,7 +74,7 @@ type glow struct {
 
 type terrain struct {
 	w       *sim.World
-	atlas   *ebiten.Image
+	pages   int
 	free    []*slot
 	patches map[sim.At]*patch
 	tick    int
@@ -81,8 +83,10 @@ type terrain struct {
 	opaque [sim.MaxMaterials]bool
 	mats   [sim.MaxMaterials]look
 
-	above, here, spare *[side * side]bool
-	Painted            int // layers painted in the last frame, for whoever measures
+	queue []*patch
+
+	above, here *[side * side]bool
+	Painted     int // layers painted in the last frame, for whoever measures
 }
 
 type look struct {
@@ -98,31 +102,8 @@ type look struct {
 const side = tile + 2
 
 func newTerrain(w *sim.World) *terrain {
-	t := &terrain{w: w, atlas: ebiten.NewImage(atlasW, atlasH), patches: map[sim.At]*patch{}, cut: sim.Height,
+	t := &terrain{w: w, patches: map[sim.At]*patch{}, cut: sim.Height,
 		above: new([side * side]bool), here: new([side * side]bool)}
-	for i := range slots {
-		at := image.Pt(i%slotsX*slotW, i/slotsX*slotH)
-		s := &slot{img: t.atlas.SubImage(image.Rectangle{Min: at, Max: at.Add(image.Pt(slotW, slotH))}).(*ebiten.Image), pix: make([]byte, 4*slotW*slotH)}
-		s.sheet = ebistack.Sheet{FrameWidth: tile, FrameHeight: tile, Stacks: []ebistack.Stack{{Name: "land"}}}
-		for n := 2; n <= maxSlices; n++ {
-			a := ebistack.Animation{Name: fmt.Sprint(n)}
-			for l := range secLayers {
-				part := func(k int) ebistack.Slice {
-					p := at.Add(image.Pt((l%4*2+k)*tile, l/4*tile))
-					return ebistack.Slice{Shading: 1, Image: t.atlas.SubImage(image.Rectangle{Min: p, Max: p.Add(image.Pt(tile, tile))}).(*ebiten.Image)}
-				}
-				var f ebistack.Frame
-				for range n - 1 {
-					f.Slices = append(f.Slices, part(0))
-				}
-				f.Slices = append(f.Slices, part(1))
-				a.AddFrame(f)
-			}
-			s.sheet.Stacks[0].AddAnimation(a)
-			s.sprite[n] = ebistack.MakeSprite(&s.sheet, "land", a.Name)
-		}
-		t.free = append(t.free, s)
-	}
 	for i := range w.Rules.Materials {
 		m := &w.Rules.Materials[i]
 		l := &t.mats[i]
@@ -142,6 +123,49 @@ func newTerrain(w *sim.World) *terrain {
 		}
 	}
 	return t
+}
+
+// slot gives a free slot, from a new page if there is none.
+func (t *terrain) slot() *slot {
+	if len(t.free) == 0 {
+		t.addPage()
+	}
+	s := t.free[len(t.free)-1]
+	t.free = t.free[:len(t.free)-1]
+	if s.pix == nil {
+		s.pix = make([]byte, 4*slotW*slotH)
+	}
+	clear(s.pix) // what was there before belongs to another section
+	s.dirty = 0xff
+	return s
+}
+
+func (t *terrain) addPage() {
+	t.pages++
+	page := ebiten.NewImage(pageSize, pageSize)
+	for i := range slots {
+		at := image.Pt(i%slotsX*slotW, i/slotsX*slotH)
+		s := &slot{img: page.SubImage(image.Rectangle{Min: at, Max: at.Add(image.Pt(slotW, slotH))}).(*ebiten.Image)}
+		s.sheet = ebistack.Sheet{FrameWidth: tile, FrameHeight: tile, Stacks: []ebistack.Stack{{Name: "land"}}}
+		for n := 2; n <= maxSlices; n++ {
+			a := ebistack.Animation{Name: fmt.Sprint(n)}
+			for l := range secLayers {
+				part := func(k int) ebistack.Slice {
+					p := at.Add(image.Pt((l%4*2+k)*tile, l/4*tile))
+					return ebistack.Slice{Shading: 1, Image: page.SubImage(image.Rectangle{Min: p, Max: p.Add(image.Pt(tile, tile))}).(*ebiten.Image)}
+				}
+				var f ebistack.Frame
+				for range n - 1 {
+					f.Slices = append(f.Slices, part(0))
+				}
+				f.Slices = append(f.Slices, part(1))
+				a.AddFrame(f)
+			}
+			s.sheet.Stacks[0].AddAnimation(a)
+			s.sprite[n] = ebistack.MakeSprite(&s.sheet, "land", a.Name)
+		}
+		t.free = append(t.free, s)
+	}
 }
 
 // The sun stands low in the direction of (2, 1): a shadow falls so many
@@ -189,11 +213,22 @@ func (t *terrain) update(visible []*sim.Chunk, limit time.Duration) {
 			t.reckon(p)
 		}
 	}
+	// What has never been painted is a hole in the picture and comes first.
+	// Then whatever has waited longest, or a fire close by would take all the
+	// time there is, frame after frame.
+	t.queue = t.queue[:0]
 	for _, c := range visible {
-		if t.Painted > 0 && time.Now().After(until) {
+		if p := t.patches[c.At]; p.stale&from(p.low) != 0 {
+			t.queue = append(t.queue, p)
+		}
+	}
+	slices.SortStableFunc(t.queue, func(a, b *patch) int { return cmp.Compare(a.painted, b.painted) })
+	for i, p := range t.queue {
+		if i > 0 && time.Now().After(until) {
 			break
 		}
-		t.paint(t.patches[c.At])
+		t.paint(p)
+		p.painted = t.tick
 	}
 }
 
@@ -351,13 +386,7 @@ func (t *terrain) paint(p *patch) {
 		t.solidAt(p.c, z, t.here)
 		last = z
 		if s == nil {
-			if len(t.free) == 0 {
-				continue
-			}
-			s = t.free[len(t.free)-1]
-			t.free = t.free[:len(t.free)-1]
-			clear(s.pix)
-			s.dirty = 0xffff
+			s = t.slot()
 			p.slots[z/secLayers] = s
 		}
 		if t.layer(p, s, z) {
@@ -376,10 +405,10 @@ func (t *terrain) paint(p *patch) {
 		if s == nil {
 			continue
 		}
-		if p.shown>>(i*secLayers)&0xffff == 0 {
+		if p.shown>>(i*secLayers)&0xff == 0 {
 			t.free = append(t.free, s) // nothing left to see of it
 			p.slots[i] = nil
-			p.stale &^= 0xffff << (i * secLayers)
+			p.stale &^= 0xff << (i * secLayers)
 			continue
 		}
 		s.upload()
@@ -394,7 +423,7 @@ func (s *slot) upload() {
 	for d := s.dirty; d != 0; d &= d - 1 {
 		n++
 	}
-	if n > 5 {
+	if n > 3 {
 		s.img.WritePixels(s.pix)
 		s.dirty = 0
 		return
