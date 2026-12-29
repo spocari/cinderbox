@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 
@@ -23,6 +24,8 @@ const menuCSS = style + `
 #page { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 460px; display: flex; flex-direction: column; gap: 5px; }
 #title { height: 44px; pointer-events: none; }
 #kept, #kinds { display: flex; flex-direction: column; gap: 4px; }
+#kept { overflow-y: auto; scrollbar-color: #ffd666 #161b26; scrollbar-width: 5px; }
+#kept.long { padding: 0 9px 0 0; }
 .head { padding: 6px 2px 0 2px; }
 .line { padding: 6px 9px; color: var(--text); }
 .line:hover { border: 1px solid var(--lit); color: #ffffff; }
@@ -33,6 +36,7 @@ type menu struct {
 	a    *App
 	doc  *ui.Document
 	seed string
+	drag bool // the list's scrollbar is held
 }
 
 func newMenu(a *App) (*menu, error) {
@@ -63,10 +67,8 @@ func line(text, hint, act, arg string) *ui.Element {
 func (m *menu) fill() {
 	kept := m.doc.ByID("kept")
 	kept.Clear()
+	kept.ScrollY, m.drag = 0, false
 	for i, n := range m.a.opt.Shelf.List() {
-		if i == 4 {
-			break
-		}
 		world, seed := split(n)
 		if i == 0 {
 			world = "Go on: " + world
@@ -79,7 +81,68 @@ func (m *menu) fill() {
 		kinds.Append(line(w.Name, ui.Truncate(w.Hint, 320), "new", w.Name))
 	}
 	m.texts()
-	m.doc.Update(m.a.w, m.a.h, -1, -1)
+	m.lay(-1, -1)
+}
+
+// lay lays the page out. The kept worlds get the height that the rest of the
+// page leaves on the screen, and scroll within it.
+func (m *menu) lay(x, y int) {
+	m.doc.Update(m.a.w, m.a.h, x, y)
+	kept := m.doc.ByID("kept")
+	rest := m.doc.ByID("page").Rect.Dy() - kept.Rect.Dy()
+	high := fmt.Sprintf("%dpx", max(rowHigh, m.a.h-2*edge-rest))
+	if kept.Inline["max-height"] != high {
+		kept.SetStyle("max-height", high)
+		m.doc.Update(m.a.w, m.a.h, x, y)
+	}
+	if long := kept.ScrollMax() > 0; long != kept.HasClass("long") {
+		kept.SetClass("long", long) // makes room for the scrollbar
+		m.doc.Update(m.a.w, m.a.h, x, y)
+	}
+}
+
+const (
+	edge    = 8  // free above and below the page
+	rowHigh = 31 // a world in the list and the gap after it
+)
+
+// scroll moves the list of kept worlds, by wheel, keys or its scrollbar. It
+// reports whether the cursor is busy with the scrollbar.
+func (m *menu) scroll(x, y int) bool {
+	kept := m.doc.ByID("kept")
+	if _, w := ebiten.Wheel(); w != 0 {
+		m.scrollBy(-w * rowHigh)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) {
+		m.scrollBy(rowHigh)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) {
+		m.scrollBy(-rowHigh)
+	}
+	r := kept.Rect
+	bar := image.Rect(r.Max.X-9, r.Min.Y, r.Max.X, r.Max.Y)
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		m.drag = kept.ScrollMax() > 0 && image.Pt(x, y).In(bar)
+	}
+	m.drag = m.drag && ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+	if m.drag {
+		m.scrollTo(y)
+	}
+	return m.drag
+}
+
+func (m *menu) scrollBy(d float64) {
+	kept := m.doc.ByID("kept")
+	kept.ScrollY = max(0, min(kept.ScrollY+d, kept.ScrollMax()))
+}
+
+// scrollTo brings the middle of the scrollbar's thumb to a height on the screen.
+func (m *menu) scrollTo(y int) {
+	kept := m.doc.ByID("kept")
+	view := float64(kept.Rect.Dy())
+	thumb := view * view / (view + kept.ScrollMax())
+	kept.ScrollY = 0
+	m.scrollBy((float64(y-kept.Rect.Min.Y) - thumb/2) / max(1, view-thumb) * kept.ScrollMax())
 }
 
 func (m *menu) texts() {
@@ -109,8 +172,8 @@ func (m *menu) update() {
 	}
 	m.texts()
 	x, y := ebiten.CursorPosition()
-	m.doc.Update(m.a.w, m.a.h, x, y)
-	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	m.lay(x, y)
+	if m.scroll(x, y) || !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		return
 	}
 	e := m.doc.At(x, y)
@@ -135,9 +198,9 @@ func (m *menu) update() {
 
 func (m *menu) draw(dst *ebiten.Image) {
 	dst.Fill(sky)
-	m.doc.Update(m.a.w, m.a.h, -1, -1)
 	x, y := ebiten.CursorPosition()
-	m.doc.Update(m.a.w, m.a.h, x, y)
+	m.lay(-1, -1)
+	m.lay(x, y)
 	m.doc.Draw(dst)
 	m.doc.DrawTop(dst)
 }

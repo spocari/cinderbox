@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/spocari/ui"
 
 	"cinderbox/internal/game"
 	"cinderbox/internal/gen"
@@ -385,5 +386,53 @@ func TestPointsFloatUp(t *testing.T) {
 	}
 	if got, want := p.hud.doc.ByID("points").Text, fmt.Sprintf("%d points", p.scene.Points()); got != want {
 		t.Errorf("the total reads %q, should be %q", got, want)
+	}
+}
+
+type manyShelf struct {
+	oneShelf
+	names []string
+}
+
+func (s manyShelf) List() []string { return s.names }
+
+// However many worlds are kept, the whole menu is on the screen and each
+// world can be scrolled to.
+func TestMenuFitsTheScreen(t *testing.T) {
+	a := app(t, "")
+	for _, n := range []int{0, 1, 4, 40} {
+		s := manyShelf{oneShelf: oneShelf{store.Memory{}}}
+		for i := range n {
+			s.names = append(s.names, fmt.Sprintf("Meadows %d", i))
+		}
+		a.opt.Shelf = s
+		a.menu.fill()
+		for _, size := range [][2]int{{1280, 720}, {1920, 1080}, {800, 1200}, {640, 360}} {
+			a.Layout(size[0], size[1])
+			a.menu.lay(-1, -1)
+			doc := a.menu.doc
+			if r := doc.ByID("page").Rect; r.Min.Y < 0 || r.Max.Y > a.h {
+				t.Errorf("%d worlds, %v: the page goes from %d to %d of %d", n, size, r.Min.Y, r.Max.Y, a.h)
+			}
+			kept := doc.ByID("kept")
+			if n < 40 {
+				continue
+			}
+			first, last := kept.Children[0], kept.Children[n-1]
+			for _, c := range []struct {
+				y int
+				e *ui.Element
+			}{{kept.Rect.Max.Y, last}, {kept.Rect.Min.Y, first}} {
+				a.menu.scrollTo(c.y)
+				a.menu.lay(-1, -1)
+				if !c.e.Rect.In(kept.Rect) {
+					t.Errorf("%v: %q at %v isn't in the list at %v", size, c.e.Attr("data-arg"), c.e.Rect, kept.Rect)
+				}
+				p := c.e.Rect.Min.Add(c.e.Rect.Size().Div(2))
+				if e := doc.At(p.X, p.Y); e == nil || e.Closest("data-act") != c.e {
+					t.Errorf("%v: %q can't be clicked", size, c.e.Attr("data-arg"))
+				}
+			}
+		}
 	}
 }

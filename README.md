@@ -52,6 +52,7 @@ database.
 | Numbers | F3 |
 | Read the rules again | F5 (window, started with `-rules`) |
 | Menu, full screen | Esc, F11 |
+| Scroll the kept worlds in the menu | wheel, up and down arrows, or drag the scrollbar |
 
 Destroying buildings gives points. They float up in gold where they were made;
 the world's total is in the upper right corner.
