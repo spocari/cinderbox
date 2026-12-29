@@ -68,13 +68,42 @@ A world has `name`, `hint`, `base` (height), `hills` (`scale`, `amount`,
 `ridge`), `layers` from the top, `sea` (`height`, `material`, `shore`,
 `beach`), `peaks` (`height`, `material`), `caves` (`wide`, `apart`, `material`
 up to height `upTo`), `veins` (`material`, `scale`, `above`, `from`, `to`) and
-`things` (`thing`, `every`, `chance`, `on`, `patch`).
+`things` (`thing`, `every`, `chance`, `on`, `patch`) and `towns`.
+
+`towns: { every, chance, skirt, kinds }`: the world is cut into squares `every`
+voxels wide, each with one town at most; `skirt` is how far a town's level
+ground takes to go over into the hills.
 
 Land must lie still, or every chunk is kept as changed: use solids on slopes.
 `go test ./internal/script` checks it.
 
 Changing a world's numbers moves the land under worlds already kept. Give the
 new one another name instead.
+
+## town(name, {…})
+
+A kind of town, for the `kinds` of a world's `towns`. See `50-towns.js`.
+
+| Word | |
+|---|---|
+| `share` | how frequent it is beside the other kinds |
+| `radius` | from the middle to the edge, in voxels |
+| `ways` | roads through the middle: 1 or 2 |
+| `gap` | most free voxels between two houses |
+| `street`, `lanes` | `material`, `wide`, `wander` (how far it strays); lanes run beside the main streets, `apart` from each other |
+| `square` | `half` its side, `material`, the `thing` in its middle |
+| `stalls` | `thing`, `count`: on the square |
+| `wall` | `material`, `high`, `thick`, `gate` (width), `tower` (a thing) |
+| `houses` | things along the streets: `share`; `least`, which come first and stand most central; `most`; `from`, `to`: 0 the middle, 1 the edge |
+| `along` | things beside the streets, one `every` so many voxels |
+| `yards` | things on what is left: `count`, `from`, `to` |
+
+A house's front, with its door, is its low y side; the town turns it to the
+street. A player needs a door 4 wide and 9 high. The tallest thing settles how
+high a town can lie: there are 64 voxels in all.
+
+A thing looks as it does because of what was drawn before it. Put new ones
+last, or the land of worlds already kept changes.
 
 ## game
 

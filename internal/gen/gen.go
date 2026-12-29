@@ -13,6 +13,7 @@ package gen
 
 import (
 	"math"
+	"sync"
 
 	"cinderbox/internal/sim"
 )
@@ -73,6 +74,7 @@ type Spec struct {
 	DeepTo int
 	Veins  []Vein
 	Things []Things
+	Towns  Towns
 }
 
 // MaxStamp is how wide a stamp can be: it may reach into the next chunk, not
@@ -83,6 +85,8 @@ const MaxStamp = sim.ChunkSize
 type World struct {
 	Spec *Spec
 	Seed uint32
+
+	sites sync.Map // towns, once worked out: *Site by square
 }
 
 // Hash is a well mixed number for a place.
@@ -115,6 +119,21 @@ func Noise(seed uint32, x, y, z float64) float64 {
 // Top is the height of the land in a column: its highest voxel, without
 // water, caves and things.
 func (g *World) Top(x, y int) int {
+	h := g.raw(x, y)
+	if s := g.TownAt(x, y); s != nil {
+		d := off(x-s.X, y-s.Y) - (s.Radius+moat)*inTown
+		if d <= 0 {
+			return s.High
+		}
+		t := float64(d) / float64((s.reach-s.Radius-moat)*inTown)
+		t = float64(t*t) * (3 - float64(2*t))
+		h = float64(s.High) + 0.5 + float64((h-float64(s.High)-0.5)*t)
+	}
+	return int(min(max(h, 2), sim.Height-4))
+}
+
+// raw is the height the land would have without towns.
+func (g *World) raw(x, y int) float64 {
 	h := g.Spec.Base
 	for i := range g.Spec.Hills {
 		l := &g.Spec.Hills[i]
@@ -124,7 +143,7 @@ func (g *World) Top(x, y int) int {
 		}
 		h += float64(n * l.Amount)
 	}
-	return int(min(max(h, 2), sim.Height-4))
+	return h
 }
 
 // Start is dry land near 0, 0, for players to begin on.
@@ -133,7 +152,7 @@ func (g *World) Start() (x, y int) {
 	for r := range 60 { // squares around the middle, wider and wider
 		for i := -r; i <= r; i++ {
 			for _, c := range [4][2]int{{i, -r}, {i, r}, {-r, i}, {r, i}} {
-				if x, y := c[0]*step, c[1]*step; g.Top(x, y) > g.Spec.Sea+g.Spec.Beach+1 {
+				if x, y := c[0]*step, c[1]*step; g.Top(x, y) > g.Spec.Sea+g.Spec.Beach+1 && g.TownAt(x, y) == nil {
 					return x, y
 				}
 			}
@@ -266,6 +285,7 @@ func (g *World) Generate(at sim.At, out *[sim.ChunkVoxels]sim.Mat) {
 	for i := range s.Things {
 		g.strew(i, &s.Things[i], bx, by, out)
 	}
+	g.build(bx, by, &tops, out)
 }
 
 // pillar reports whether a cave leaves a column standing here, so that no
@@ -346,6 +366,9 @@ func (g *World) anchor(k, gx, gy int) (x, y int, ok bool) {
 		chance *= min(1, max(0, 0.15+float64(2*Noise(seed, float64(x)/t.Patch, float64(y)/t.Patch, 0))))
 	}
 	if float64(h(2)>>8)/(1<<24) >= chance || max(x, -x, y, -y) < clear0 {
+		return 0, 0, false
+	}
+	if s := g.TownAt(x, y); s != nil && !s.clear(x, y, t.wide()) {
 		return 0, 0, false
 	}
 	top := g.Top(x, y)

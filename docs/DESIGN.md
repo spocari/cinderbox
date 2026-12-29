@@ -18,11 +18,28 @@
 | | |
 |---|---|
 | `internal/sim` | chunks, the automaton, blasts, debris, rigid pieces, deltas |
-| `internal/gen` | land from a seed |
+| `internal/gen` | land and towns from a seed |
 | `internal/store` | regions of deltas, as files |
 | `internal/script` | rules, spells and things from JavaScript (ekuma) |
 | `internal/game` | the authority: players, shots, streaming; and what to send others |
 | `internal/view` | screen (ebistack, ui), sound (tracker), keys |
+
+## Towns
+
+`internal/gen/town.go`; what they look like is in `rules/50-towns.js`.
+
+- The world is cut into large squares with one town at most in each, slopes
+  around it included. A column has one town to ask about, towns never meet.
+- A place is tried up to eight times in a square: not in a lake, not on a
+  cliff, not where players begin. About three squares in four get a town
+  in Meadows, more in Highlands.
+- Its ground is level, and goes over into the land in the skirt. `Top` knows
+  that, so all else (things, caves, veins) follows.
+- A plan of it is drawn once and remembered: streets, square, then houses along
+  them, front to the street, those with `least` first and most central; then
+  lamps, stalls, fields and trees on what is left. A chunk takes from the plan
+  what falls into it, so it depends on seed, spec and place as ever.
+- What is wild keeps out of towns and off their roads.
 
 ## The automaton
 
@@ -162,6 +179,11 @@ a tower of 1400 voxels falling takes 0.06 ms, 0.15 ms in WebAssembly. Great
 spells take 0.1 to 0.3 ms a step more than before there were any. A falling
 tower costs a player some 6 kB a step.
 
+Towns, on the same Core i9: a chunk of land takes as long as without them. The
+plan of a city takes 2 ms, once, 5 ms in WebAssembly, 10 ms at worst. Reading
+the rules takes 50 ms with all the houses, 240 ms in WebAssembly. Five seconds
+of fireballs in a city: 0.8 ms a step, 11 ms at worst.
+
 **Not measured or tried: real Ebitengine, a real window, a real browser, a
 graphics card, sound by ear.** The libraries' downloads were refused where this
 was written, so it ran against a software stand-in for Ebitengine.
@@ -172,12 +194,13 @@ was written, so it ran against a software stand-in for Ebitengine.
 - Chunk 32 × 32 × 64, region 16 × 16, 6 chunks of view. The first two make kept
   worlds unreadable when changed (`internal/sim/world.go`); the last is
   `-radius`.
-- Thirty-three materials, their numbers and reactions (`rules/`).
+- Forty-four materials, their numbers and reactions (`rules/`).
 - Fourteen spells: fireball, water, dig, bomb, frost, lava, acid, sand, oil,
   TNT, wall, vine, rain, meteors. Fourteen great ones: nuke, airstrike, cluster
   bomb, asteroid, volcano, earthquake, firestorm, lake, tidal wave, storm,
   blizzard, lava flood, acid rain, dune.
-- Three worlds: Meadows, Highlands, Proving ground.
+- Three worlds: Meadows, Highlands, Proving ground. The first two have towns.
+- Four towns: outpost, small village, bustling village, city. Nobody lives there.
 - Nobody gets hurt. Blasts only throw the player.
 - Player: 26 voxels a second, jumps 6 high, steps up 3.
 - The picture is drawn at half size on a 720-line window, for the pixel look.

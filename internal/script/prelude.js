@@ -5,7 +5,7 @@
 	const host = globalThis.__host;
 	delete globalThis.__host;
 
-	const materials = [], reactions = [], spells = [], things = [], worlds = [];
+	const materials = [], reactions = [], spells = [], things = [], towns = [], worlds = [];
 	const timers = [];
 	const shots = new Map();
 	let nextShot = 1, blastShape = {};
@@ -50,6 +50,9 @@
 		need(typeof t.build === "function", `thing ${name} has no build`);
 		things.push({ name, variants: 1, size: [15, 15, 20], sink: 0, soft: false, ...t });
 	};
+
+	// town is a kind of town, for the towns of a world.
+	globalThis.town = (name, t) => { towns.push({ name, ...t }); };
 
 	globalThis.world = (w) => { worlds.push(w); };
 
@@ -134,7 +137,7 @@
 				materials, reactions: out, blast: blastShape,
 				spells: spells.map(({ cast, ...s }) => s),
 				things: things.map(({ build, ...t }) => t),
-				worlds,
+				towns, worlds,
 			});
 		},
 		reset() { timers.length = 0; shots.clear(); },

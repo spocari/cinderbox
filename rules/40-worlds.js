@@ -81,14 +81,18 @@ const veins = [
 	{ material: "water", scale: 16, above: 0.78, from: 8, to: 24 },
 ];
 
+// The kinds are in 50-towns.js.
+const towns = { every: 380, chance: 0.95, skirt: 26, kinds: ["outpost", "small village", "bustling village", "city"] };
+
 world({
-	name: "Meadows", hint: "Hills, lakes, woods, cabins and towers",
+	name: "Meadows", hint: "Hills, lakes and woods, villages and cities",
 	base: 22, hills: [{ scale: 170, amount: 11 }, { scale: 60, amount: 5 }, { scale: 18, amount: 1.4 }],
 	layers: [["grass", 1], ["soil", 3], ["stone"]],
 	sea: { height: 17, material: "water", shore: "beach", beach: 1 },
 	peaks: { height: 38, material: "snowpack" },
 	caves: { wide: 0.08, apart: 28, material: "lava", upTo: 4 },
 	veins,
+	towns,
 	things: [
 		{ thing: "oak", every: 13, chance: 0.6, on: ["grass"], patch: 90 },
 		{ thing: "bush", every: 17, chance: 0.4, on: ["grass"] },
@@ -99,13 +103,14 @@ world({
 });
 
 world({
-	name: "Highlands", hint: "Ridges, snow and pines over a frozen lake",
+	name: "Highlands", hint: "Ridges, snow and pines, towns in the valleys",
 	base: 26, hills: [{ scale: 140, amount: 14, ridge: true }, { scale: 40, amount: 5 }, { scale: 14, amount: 1.2 }],
 	layers: [["grass", 1], ["soil", 2], ["stone"]],
 	sea: { height: 18, material: "ice", shore: "stone", beach: 1 },
 	peaks: { height: 34, material: "snowpack" },
 	caves: { wide: 0.09, apart: 26, material: "lava", upTo: 5 },
 	veins,
+	towns,
 	things: [
 		{ thing: "pine", every: 10, chance: 0.6, on: ["grass", "snowpack"], patch: 70 },
 		{ thing: "boulder", every: 26, chance: 0.5, on: ["grass", "snowpack", "stone"] },

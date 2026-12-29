@@ -173,6 +173,12 @@ type jsWorld struct {
 		On     []string `json:"on"`
 		Patch  float64  `json:"patch"`
 	} `json:"things"`
+	Towns *struct {
+		Every  int      `json:"every"`
+		Chance float64  `json:"chance"`
+		Skirt  int      `json:"skirt"`
+		Kinds  []string `json:"kinds"`
+	} `json:"towns"`
 }
 
 type jsThing struct {
@@ -193,6 +199,7 @@ type jsRules struct {
 	} `json:"blast"`
 	Spells []Spell   `json:"spells"`
 	Things []jsThing `json:"things"`
+	Towns  []jsTown  `json:"towns"`
 	Worlds []jsWorld `json:"worlds"`
 }
 
@@ -303,7 +310,7 @@ func Load(files fs.FS, log func(string)) (*Engine, error) {
 	}
 	e.block = nil
 	for i := range r.Worlds {
-		w, err := e.world(&r.Worlds[i], r.Things, stamps)
+		w, err := e.world(&r.Worlds[i], &r, stamps)
 		if err != nil {
 			return nil, fmt.Errorf("world %s: %w", r.Worlds[i].Name, err)
 		}
@@ -316,7 +323,7 @@ func Load(files fs.FS, log func(string)) (*Engine, error) {
 }
 
 // world makes a world's spec ready: names become materials.
-func (e *Engine) world(in *jsWorld, things []jsThing, stamps map[string][]gen.Stamp) (World, error) {
+func (e *Engine) world(in *jsWorld, r *jsRules, stamps map[string][]gen.Stamp) (World, error) {
 	out := World{Name: in.Name, Hint: in.Hint, Spec: gen.Spec{Base: in.Base, Hills: in.Hills}}
 	s := &out.Spec
 	var bad error
@@ -366,7 +373,7 @@ func (e *Engine) world(in *jsWorld, things []jsThing, stamps map[string][]gen.St
 		if t.Every < 4 {
 			return out, fmt.Errorf("%s: every must be 4 or more", t.Thing)
 		}
-		for _, d := range things {
+		for _, d := range r.Things {
 			if d.Name == t.Thing {
 				x.Sink, x.Soft = d.Sink, d.Soft
 			}
@@ -375,6 +382,11 @@ func (e *Engine) world(in *jsWorld, things []jsThing, stamps map[string][]gen.St
 			x.On[mat(n)] = true
 		}
 		s.Things = append(s.Things, x)
+	}
+	if in.Towns != nil {
+		if err := e.towns(s, in, r, stamps); err != nil {
+			return out, err
+		}
 	}
 	return out, bad
 }

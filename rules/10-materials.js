@@ -147,3 +147,51 @@ material("ash cloud", {
 material("lightning", {
 	kind: "gas", density: 1, move: 0, glow: 1, decay: 0.15, colors: ["#e8f0ff", "#b8d0ff"],
 });
+
+// ---- Towns ----
+
+material("path", {
+	kind: "solid", hardness: 0.9, reach: 3, breaks: "loose soil", tags: ["dissolves"],
+	colors: ["#a58a5e", "#9b8056", "#ae9468", "#94794f"],
+});
+material("cobble", {
+	kind: "solid", hardness: 2, reach: 8, breaks: "gravel", tags: ["dissolves"],
+	colors: ["#8b8983", "#7c7a75", "#979590", "#706e6a"],
+});
+material("plaster", {
+	kind: "solid", hardness: 0.9, reach: 14, grip: 4, breaks: "sand", tags: ["dissolves"],
+	colors: ["#e6dcc4", "#ddd2b8", "#ece4d0"],
+});
+material("roof tiles", {
+	kind: "solid", hardness: 1.2, reach: 16, grip: 3, breaks: "gravel",
+	colors: ["#b5533a", "#a64a33", "#c15f43", "#983f2c"],
+});
+material("slate", {
+	kind: "solid", hardness: 1.5, reach: 16, grip: 3, breaks: "gravel",
+	colors: ["#50607a", "#475670", "#5a6b86"],
+});
+material("thatch", {
+	kind: "solid", hardness: 0.4, reach: 16, grip: 2, breaks: "leaf litter", tags: ["burns", "dissolves"],
+	colors: ["#c9a552", "#bd9846", "#d4b264", "#b08b3e"], ash: "fire", tinder: 0.1,
+});
+material("red cloth", {
+	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	colors: ["#c23b3b", "#b43434", "#cc4848"], ash: "fire", tinder: 0.12,
+});
+material("blue cloth", {
+	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	colors: ["#3f68b8", "#385ea8", "#4a75c6"], ash: "fire", tinder: 0.12,
+});
+material("canvas", {
+	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	colors: ["#d8ccae", "#cfc2a2", "#e0d6bc"], ash: "fire", tinder: 0.12,
+});
+material("wheat", {
+	kind: "solid", hardness: 0.1, reach: 4, breaks: "leaf litter", tags: ["burns", "dissolves"],
+	colors: ["#d9b84a", "#cda93c", "#e3c65e"], ash: "fire", tinder: 0.15,
+});
+// It holds a flame: whoever breaks one has embers about.
+material("lamp", {
+	kind: "solid", hardness: 0.3, reach: 6, grip: 0.5, breaks: "embers", glow: 0.95,
+	colors: ["#ffd27a", "#ffc860"],
+});

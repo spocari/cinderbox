@@ -64,6 +64,57 @@ func TestGeneratedLandIsStill(t *testing.T) {
 	}
 }
 
+// Every kind of town comes up, and none of it moves by itself.
+func TestTownsAreStill(t *testing.T) {
+	e := load(t)
+	for i := range e.Worlds {
+		spec := &e.Worlds[i].Spec
+		if len(spec.Towns.Kinds) == 0 {
+			continue
+		}
+		g := &gen.World{Spec: spec, Seed: 4}
+		seen := map[string]bool{}
+		for k := 0; k < 400*400 && len(seen) < len(spec.Towns.Kinds); k++ {
+			s := g.TownAt((k%400-200)*40, (k/400-200)*40)
+			if s == nil || seen[s.Name] {
+				continue
+			}
+			seen[s.Name] = true
+			w := sim.New(e.Rules, g, 1)
+			w.RandomTicks = 0
+			r := s.Radius/sim.ChunkSize + 3
+			mid := sim.ChunkOf(s.X, s.Y)
+			for y := -r; y <= r; y++ {
+				for x := -r; x <= r; x++ {
+					w.Load(sim.At{X: mid.X + x, Y: mid.Y + y}, nil)
+				}
+			}
+			steps := 0
+			for ; steps < 200 && !w.Asleep(); steps++ {
+				w.Step()
+			}
+			what := map[string]int{}
+			for _, c := range w.Chunks() {
+				base := make([]sim.Mat, sim.ChunkVoxels)
+				if d := c.Delta(); len(d) > 0 {
+					g.Generate(c.At, (*[sim.ChunkVoxels]sim.Mat)(base))
+					for _, x := range d {
+						if int(x.I)/(sim.ChunkSize*sim.ChunkSize) >= s.High-4 { // below are caves
+							what[e.Rules.Materials[base[x.I]].Name+" -> "+e.Rules.Materials[x.M].Name]++
+						}
+					}
+				}
+			}
+			if len(what) > 0 || steps == 200 || w.Bodies() > 0 {
+				t.Errorf("%s at %d, %d, asleep after %d steps: %v", s.Name, s.X, s.Y, steps, what)
+			}
+		}
+		if len(seen) < len(spec.Towns.Kinds) {
+			t.Errorf("%s has only %v", e.Worlds[i].Name, seen)
+		}
+	}
+}
+
 func TestSpellsCast(t *testing.T) {
 	e := load(t)
 	h := &fakeHost{w: sim.New(e.Rules, &gen.World{Spec: &e.Worlds[0].Spec, Seed: 1}, 1)}
@@ -134,6 +185,8 @@ func TestMistakesAreNamed(t *testing.T) {
 		`spell({name: "x"})`:                    "cast",
 		`world({name: "w", layers: [["mud"]]})`: "mud",
 		`let x = ;`:                             "1.js",
+		`material("a", {kind: "powder", colors: ["#123456"]});
+world({name: "w", layers: [["a"]], towns: {every: 200, chance: 1, skirt: 9, kinds: ["x"]}})`: `"x"`,
 	} {
 		_, err := Load(fstest.MapFS{"1.js": {Data: []byte(src)}}, func(string) {})
 		if err == nil || !strings.Contains(err.Error(), want) {
