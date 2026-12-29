@@ -52,7 +52,11 @@ func (s *stream) Read(b []byte) (int, error) {
 }
 
 func loadSounds() (*sounds, error) {
-	s := &sounds{ctx: audio.NewContext(sampleRate), clips: map[string][]byte{}, last: map[string]time.Time{}}
+	ctx := audio.CurrentContext() // there can only ever be one
+	if ctx == nil {
+		ctx = audio.NewContext(sampleRate)
+	}
+	s := &sounds{ctx: ctx, clips: map[string][]byte{}, last: map[string]time.Time{}}
 	b, err := assets.FS.ReadFile("music.it")
 	if err != nil {
 		return nil, err
