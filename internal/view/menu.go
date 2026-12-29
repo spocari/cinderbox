@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/spocari/ui"
+
+	"cinderbox/internal/game"
 )
 
 const menuMarkup = `
@@ -15,7 +18,7 @@ const menuMarkup = `
 	<div id="title"></div>
 	<div id="kept"></div>
 	<div class="head dim">New world</div>
-	<div id="seed" class="line box" data-act="random"></div>
+	<div id="how"><div id="mode" class="line box" data-act="mode"></div><div id="seed" class="line box" data-act="random"></div></div>
 	<div id="kinds"></div>
 	<div id="mute" class="line box" data-act="mute"></div>
 </div>`
@@ -26,6 +29,9 @@ const menuCSS = style + `
 #kept, #kinds { display: flex; flex-direction: column; gap: 4px; }
 #kept { overflow-y: auto; scrollbar-color: #ffd666 #161b26; scrollbar-width: 5px; }
 #kept.long { padding: 0 9px 0 0; }
+#how { display: flex; gap: 5px; }
+#mode { width: 185px; }
+#seed { width: 270px; }
 .head { padding: 6px 2px 0 2px; }
 .line { padding: 6px 9px; color: var(--text); }
 .line:hover { border: 1px solid var(--lit); color: #ffffff; }
@@ -69,11 +75,15 @@ func (m *menu) fill() {
 	kept.Clear()
 	kept.ScrollY, m.drag = 0, false
 	for i, n := range m.a.opt.Shelf.List() {
-		world, seed := split(n)
+		world, mode, seed := split(n)
+		hint := "seed " + ui.Truncate(seed, 110)
+		if mode != game.Free {
+			hint = title(mode) + ", " + hint
+		}
 		if i == 0 {
 			world = "Go on: " + world
 		}
-		kept.Append(line(world, "seed "+ui.Truncate(seed, 110), "open", n))
+		kept.Append(line(world, hint, "open", n))
 	}
 	kinds := m.doc.ByID("kinds")
 	kinds.Clear()
@@ -154,6 +164,10 @@ func (m *menu) texts() {
 		s += "_"
 	}
 	m.doc.ByID("seed").Text = s
+	m.doc.ByID("mode").Text = "Mode: Free play"
+	if m.a.opt.Mode != game.Free {
+		m.doc.ByID("mode").Text = "Mode: " + title(m.a.opt.Mode)
+	}
 	m.doc.ByID("mute").Text = "Sound: on"
 	if m.a.snd.muted {
 		m.doc.ByID("mute").Text = "Sound: off"
@@ -191,6 +205,9 @@ func (m *menu) update() {
 		m.a.start(arg, m.seed)
 	case "random":
 		m.seed = ""
+	case "mode":
+		all := modes(m.a.engine)
+		m.a.opt.Mode = all[(slices.Index(all, m.a.opt.Mode)+1)%len(all)]
 	case "mute":
 		m.a.snd.mute(!m.a.snd.muted)
 	}

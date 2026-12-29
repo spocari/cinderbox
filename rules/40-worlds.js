@@ -82,7 +82,7 @@ const veins = [
 ];
 
 // The kinds are in 50-towns.js.
-const towns = { every: 380, chance: 0.95, skirt: 26, kinds: ["outpost", "small village", "bustling village", "city"] };
+const towns = { every: 380, chance: 0.95, skirt: 26, kinds: ["outpost", "small village", "bustling village", "city", "wizard's tower"] };
 
 world({
 	name: "Meadows", hint: "Hills, lakes and woods, villages and cities",

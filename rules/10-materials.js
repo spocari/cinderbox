@@ -195,3 +195,22 @@ material("lamp", {
 	kind: "solid", points: 0.5, hardness: 0.3, reach: 6, grip: 0.5, breaks: "embers", glow: 0.95,
 	colors: ["#ffd27a", "#ffc860"],
 });
+
+// ---- Wizards ----
+
+// Walls that take some breaking. A blast has to spend a lot on them.
+material("warded stone", {
+	kind: "solid", points: 0.08, hardness: 9, reach: 16, grip: 4, breaks: "gravel",
+	colors: ["#5a4a7a", "#514270", "#645386", "#4a3c68"],
+});
+material("arcane crystal", {
+	kind: "solid", points: 0.5, hardness: 1, reach: 12, grip: 1, breaks: "sand", glow: 0.9, alpha: 0.9,
+	colors: ["#5ee6ff", "#8af0ff", "#46c8f4"],
+});
+// What a black hole looks like. It is drawn anew each step and doesn't stay.
+material("nothing", {
+	kind: "gas", density: 255, move: 0, decay: 0.12, colors: ["#050308", "#08050c"],
+});
+material("event horizon", {
+	kind: "gas", density: 254, move: 0, glow: 0.12, decay: 0.25, colors: ["#ff9a3c", "#ffd08a", "#b46cff", "#8a48ff"],
+});

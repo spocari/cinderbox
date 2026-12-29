@@ -273,6 +273,9 @@ func (e *Engine) functions(ctx context.Context) ekuma.Value {
 		}
 		return n, nil
 	})
+	needs("swallow", func(w *sim.World, a args) (any, error) {
+		return w.Swallow(a.voxel(0), a.voxel(1), a.voxel(2), a.voxel(3), a.voxel(4), a.voxel(5)), nil
+	})
 	needs("shake", func(_ *sim.World, a args) (any, error) {
 		e.host.Shake(a.num(0), a.num(1), a.num(2), a.num(3))
 		return nil, nil

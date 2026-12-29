@@ -41,7 +41,7 @@ database.
 | | |
 |---|---|
 | Walk, jump | W A S D or arrows, Space |
-| Fly | F; Space up, Shift down |
+| Fly, once you can | F; Space up, Shift down |
 | Cast | left button; hold it to pour |
 | Pick a spell | wheel, 1 to 0, or click it |
 | The other row, great spells and small | X |
@@ -56,6 +56,19 @@ database.
 
 Destroying buildings gives points. They float up in gold where they were made;
 the world's total is in the upper right corner.
+
+## Two ways to play
+
+The menu's `Mode` is for new worlds; a world keeps the one it was made with.
+
+- **Destruction**: you begin with Fireball and Water. Points give further spells,
+  and flying at 7000. The strongest are held in wizard's towers: each one you
+  destroy gives the next, once you have the points it needs: 1250 for the first,
+  about a village. The last is the Black hole, and having that is victory. The arrows under the points
+  show the way to the nearest tower and town.
+- **Free play**: every spell from the start.
+
+`-world Meadows -mode free` starts one at once; without `-mode` it is destruction.
 
 ## Change it
 

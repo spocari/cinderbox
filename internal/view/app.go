@@ -36,6 +36,7 @@ type Options struct {
 	Shelf  Shelf
 	World  string // start this kind of world at once...
 	Seed   string // ...with this seed
+	Mode   string // of new worlds: game.Free or game.Destruction
 	Radius int    // chunks loaded around the player
 	Name   string
 }
@@ -107,29 +108,36 @@ func (a *App) start(world, seed string) {
 		}
 		return '_'
 	}, seed)
+	if a.opt.Mode != game.Free && a.engine.Quest != nil {
+		world += " (" + a.opt.Mode + ")"
+	}
 	a.open(world + " " + seed)
 }
 
-// open opens a world by the name it is kept under: its kind and its seed.
+// open opens a world by the name it is kept under: its kind, its mode in
+// brackets if it has one, and its seed.
 func (a *App) open(name string) {
-	world, seed := split(name)
-	p, err := newPlay(a, a.opt.Shelf.Open(name), world, seed)
+	world, mode, seed := split(name)
+	p, err := newPlay(a, a.opt.Shelf.Open(name), world, mode, seed)
 	if err != nil {
 		a.log(err.Error())
 		return
 	}
+	p.intro()
 	a.play = p
 }
 
 // split takes a kept world's name apart. The seed is the last word; kinds of
 // worlds may have several.
-func split(name string) (world, seed string) {
-	for i := len(name) - 1; i > 0; i-- {
-		if name[i] == ' ' {
-			return name[:i], name[i+1:]
-		}
+func split(name string) (world, mode, seed string) {
+	world = name
+	if i := strings.LastIndexByte(name, ' '); i > 0 {
+		world, seed = name[:i], name[i+1:]
 	}
-	return name, ""
+	if w, ok := strings.CutSuffix(world, " ("+game.Destruction+")"); ok {
+		return w, game.Destruction, seed
+	}
+	return world, game.Free, seed
 }
 
 // Layout picks a screen whose shorter side is some 400 pixels, whole times
@@ -188,13 +196,14 @@ func (a *App) reload() {
 	a.engine = e
 	if p := a.play; p != nil {
 		p.save()
-		n, err := newPlay(a, p.files, p.g.Meta.World, "")
+		n, err := newPlay(a, p.files, p.g.Meta.World, p.g.Meta.Mode, "")
 		if err != nil {
 			a.log(err.Error())
 			return
 		}
 		n.cam, n.turn, n.tilt, n.zoom = p.cam, p.turn, p.tilt, p.zoom
 		n.pick, n.fly = min(p.pick, len(e.Spells)-1), p.fly
+		n.learn()
 		a.play = n
 	}
 	a.say("Rules read again")
@@ -219,37 +228,39 @@ type play struct {
 	scene game.Scene // what is drawn; for a player elsewhere, a game.Mirror
 	me    uint8
 
-	land   *terrain
-	hud    *hud
-	cam    camera
-	turn   float64 // where the camera's angle is going
-	tilt   float64 // and its pitch
-	drag   bool    // the mouse is turning the camera
-	mx, my int     // where it was
-	runs   []run
-	zoom   float64
-	pick   int
-	fly    bool
-	stats  bool
-	aim    [3]float64
-	aimed  bool
-	order  []*sim.Chunk
-	parts  []*patch
-	was    map[int][3]float64 // where shots were in the step before
-	now    map[int][3]float64
-	from   [3]float64 // where the player was, and is
-	to     [3]float64
-	half   bool // between two steps
-	flash  []flash
-	gains  []gain
-	shake  float64 // how far the picture shakes, in pixels
-	saved  int
-	ticks  int
-	simMS  float64
-	drawMS float64
-	quads  [sim.Height][]quad
-	first  bool
-	click  bool // the button went down since the last step
+	land    *terrain
+	hud     *hud
+	cam     camera
+	turn    float64 // where the camera's angle is going
+	tilt    float64 // and its pitch
+	drag    bool    // the mouse is turning the camera
+	mx, my  int     // where it was
+	runs    []run
+	zoom    float64
+	pick    int
+	fly     bool
+	stats   bool
+	aim     [3]float64
+	aimed   bool
+	order   []*sim.Chunk
+	parts   []*patch
+	was     map[int][3]float64 // where shots were in the step before
+	now     map[int][3]float64
+	from    [3]float64 // where the player was, and is
+	to      [3]float64
+	half    bool // between two steps
+	flash   []flash
+	gains   []gain
+	known   []bool // the spells the player has
+	banners []banner
+	shake   float64 // how far the picture shakes, in pixels
+	saved   int
+	ticks   int
+	simMS   float64
+	drawMS  float64
+	quads   [sim.Height][]quad
+	first   bool
+	click   bool // the button went down since the last step
 }
 
 type flash struct {
@@ -266,8 +277,8 @@ type gain struct {
 // turn0 is the angle a world is first seen at.
 const turn0 = math.Pi / 4
 
-func newPlay(a *App, files store.Files, world, seed string) (*play, error) {
-	g, err := game.Open(a.engine, files, game.Options{World: world, Seed: seed, Radius: a.opt.Radius}, a.log)
+func newPlay(a *App, files store.Files, world, mode, seed string) (*play, error) {
+	g, err := game.Open(a.engine, files, game.Options{World: world, Mode: mode, Seed: seed, Radius: a.opt.Radius}, a.log)
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +286,7 @@ func newPlay(a *App, files store.Files, world, seed string) (*play, error) {
 	if p.me, err = g.Join(a.opt.Name); err != nil {
 		return nil, err
 	}
+	p.learn()
 	p.land = newTerrain(g.World())
 	if p.hud, err = newHUD(p); err != nil {
 		return nil, err
@@ -358,8 +370,12 @@ func (p *play) update() {
 	if math.Abs(p.zoom-p.cam.scale) < 0.02 {
 		p.cam.scale = p.zoom
 	}
-	if hit(ebiten.KeyF) {
+	if can := game.CanFly(p.a.engine, p.scene); hit(ebiten.KeyF) && !can {
+		p.a.say(fmt.Sprintf("You can fly from %d points", p.a.engine.Quest.Flying))
+	} else if hit(ebiten.KeyF) {
 		p.fly = !p.fly
+	} else if !can {
+		p.fly = false
 	}
 	if hit(ebiten.KeyF3) {
 		p.stats = !p.stats
@@ -385,22 +401,26 @@ func (p *play) update() {
 			continue
 		}
 		for i := range min(len(r[k]), 10) {
-			if hit(ebiten.KeyDigit0 + ebiten.Key((i+1)%10)) {
+			if hit(ebiten.KeyDigit0+ebiten.Key((i+1)%10)) && p.has(r[k][i]) {
 				p.pick = r[k][i]
 			}
 		}
 		if hit(ebiten.KeyX) {
 			next := r[(k+1)%len(r)]
-			p.pick = next[min(at, len(next)-1)]
+			p.pick = p.step(next, min(at, len(next)-1)-1, 1)
 		}
 		break
 	}
 	if _, w := ebiten.Wheel(); w != 0 && n > 0 {
+		all := make([]int, n)
+		for i := range all {
+			all[i] = i
+		}
 		d := 1
 		if w > 0 {
-			d = n - 1
+			d = -1
 		}
-		p.pick = (p.pick + d) % n
+		p.pick = p.step(all, p.pick, d)
 	}
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !over {
@@ -459,6 +479,11 @@ func (p *play) update() {
 		}
 	}
 	p.gains = left
+	if len(p.banners) > 0 {
+		if p.banners[0].left--; p.banners[0].left <= 0 {
+			p.banners = p.banners[1:]
+		}
+	}
 	if p.shake *= 0.94; p.shake < 0.5 {
 		p.shake = 0
 	}
@@ -487,6 +512,8 @@ func (p *play) events() {
 			if len(p.gains) < 60 {
 				p.gains = append(p.gains, gain{e.X, e.Y, e.Z, 0, int(e.Size)})
 			}
+		case game.Fell, game.Learn, game.Win, game.Soar:
+			p.cheer(e)
 		case game.Say:
 			p.a.say(e.Name)
 		}
@@ -550,5 +577,6 @@ func (p *play) draw(dst *ebiten.Image) {
 	p.drawGains(dst)
 	p.cam = calm
 	p.hud.draw(dst)
+	p.drawBanner(dst)
 	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1
 }

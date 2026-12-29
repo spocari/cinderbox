@@ -119,6 +119,29 @@ sent as if each outer voxel were debris, which is simple but not small.
 - One total for a world and all its players, kept in `world.json` and sent to
   mirrors. Who destroyed something isn't known: fires and falls have no owner.
 
+## Destruction mode
+
+`internal/game/quest.go`; what each spell asks for is in `rules/60-quest.js`.
+
+- A world has a mode, kept in `world.json`; one without is of free play. Both have
+  the same land, wizard's towers included.
+- A wizard's tower is a kind of town that `holds` something, so it has its own
+  square of the world and level ground. About one square in five is one.
+- For each town the voxels destroyed are counted, once each like points, and kept.
+  What counts stands above its ground: of a tower only the tower itself.
+- Which spells are known isn't kept: it follows from the points and the number of
+  towers destroyed. So new numbers in the rules hold for kept worlds at once.
+- Towers give spells in a fixed order, whichever is destroyed first, so none is
+  wasted and the last is always the Black hole.
+- A tower's spell asks for points as well, so that towns can't be passed over: the
+  first for about a small village's. A tower can be destroyed before; its spell
+  waits.
+- `Game` refuses to cast what isn't known, and to fly below the points for that. Mirrors are sent the towns' counts and
+  work out the rest.
+- `gen.World.Nearest` finds places of towns without drawing their plans.
+- The black hole is `World.Swallow`, called each step by the spell's script: lines
+  outwards in directions by chance, each taking the first voxel it meets.
+
 ## Multiplayer
 
 Not there yet, but nothing stands in its way:
@@ -203,7 +226,9 @@ of fireballs in a city: 0.8 ms a step, 11 ms at worst.
 
 Counting points on it takes 3 µs a step while a nuke goes off in a city, 1 ms at
 worst. A fireball at a house gives about 10 points, a nuke 900 in a small
-village and 2300 in a city.
+village and 2300 in a city, and the black hole somewhat more in a city. That one
+takes 6 ms a step in a city, 18 ms at worst. A wizard's tower takes some twenty
+seconds of fireballs.
 
 **Not measured or tried: a real browser, sound by ear, frame times on a real
 graphics card.** The drawing was first written against a software stand-in for
@@ -215,14 +240,16 @@ Ebitengine; since then a city was looked at in a real window on Windows.
 - Chunk 32 × 32 × 64, region 16 × 16, 6 chunks of view. The first two make kept
   worlds unreadable when changed (`internal/sim/world.go`); the last is
   `-radius`.
-- Forty-four materials, their numbers and reactions (`rules/`).
+- Forty-eight materials, their numbers and reactions (`rules/`).
 - Fourteen spells: fireball, water, dig, bomb, frost, lava, acid, sand, oil,
   TNT, wall, vine, rain, meteors. Fourteen great ones: nuke, airstrike, cluster
   bomb, asteroid, volcano, earthquake, firestorm, lake, tidal wave, storm,
-  blizzard, lava flood, acid rain, dune.
+  blizzard, lava flood, acid rain, dune. And the black hole.
+- What gives which spell, and when; flying at 7000 points.
 - Three worlds: Meadows, Highlands, Proving ground. The first two have towns.
 - Four towns: outpost, small village, bustling village, city. Nobody lives there.
-- What destroying buildings is worth. Points buy nothing yet.
+  Nor in the wizard's towers.
+- What destroying buildings is worth.
 - Nobody gets hurt. Blasts only throw the player.
 - Player: 26 voxels a second, jumps 6 high, steps up 3.
 - The picture is drawn at half size on a 720-line window, for the pixel look.
@@ -232,6 +259,6 @@ Ebitengine; since then a city was looked at in a real window on Windows.
 1. A server and a connection for `Follower` and `Mirror`.
 2. Rigid pieces drawn as sprites and sent as such; players hit and carried by
    them.
-3. A goal: rewards for points, health, enemies that burn and drown, things to protect.
+3. Danger: health, enemies that burn and drown, things to protect.
 4. Stepping chunks on several cores (window and server only).
 5. Touch controls.

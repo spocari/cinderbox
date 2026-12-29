@@ -92,6 +92,10 @@ const (
 	Say
 	Shake
 	Score // Size is how many points
+	Fell  // a town was destroyed; Name is its kind
+	Learn // Name is a spell players have from now on
+	Win   // the same, and it was the last
+	Soar  // players can fly from now on
 )
 
 // Scene is what there is to show.
@@ -102,12 +106,15 @@ type Scene interface {
 	Flying() []sim.Debris
 	Events() []Event // of the last step
 	Points() int
+	Quest() Quest
+	Land() *gen.World
 }
 
 // Options are what a game can be started with.
 type Options struct {
 	World  string // name of a world in the rules, for a new one
 	Seed   string // for a new one; a number, or any text
+	Mode   string // of a new one: Free or Destruction
 	Radius int    // chunks loaded around each player
 }
 
@@ -118,6 +125,8 @@ type Meta struct {
 	Seed    uint64                `json:"seed"`
 	Tick    uint32                `json:"tick"`
 	Points  int                   `json:"points"`
+	Mode    string                `json:"mode,omitempty"`
+	Sites   []Site                `json:"sites,omitempty"`
 	Players map[string][3]float64 `json:"players"`
 }
 
@@ -142,6 +151,8 @@ type Game struct {
 	broken  map[sim.At]bool
 	watch   map[sim.At][]uint64 // score.go
 	heaps   []heap
+	known   []bool // spells players have
+	soars   bool   // they can fly
 	log     func(string)
 	changes map[sim.At]sim.Delta // of the last step, while anybody follows
 	follow  int
@@ -174,7 +185,10 @@ func Open(e *script.Engine, files store.Files, o Options, log func(string)) (*Ga
 			return nil, fmt.Errorf("%s: this world is of format %d, this program reads 1", metaFile, g.Meta.Format)
 		}
 	} else {
-		g.Meta = Meta{Format: 1, World: o.World, Seed: SeedOf(o.Seed)}
+		g.Meta = Meta{Format: 1, World: o.World, Seed: SeedOf(o.Seed), Mode: o.Mode}
+	}
+	if err := checkMode(e, g.Meta.Mode); err != nil {
+		return nil, err
 	}
 	if g.Meta.Players == nil {
 		g.Meta.Players = map[string][3]float64{}
@@ -187,6 +201,7 @@ func Open(e *script.Engine, files store.Files, o Options, log func(string)) (*Ga
 	g.w = sim.New(e.Rules, g.gen, g.Meta.Seed)
 	g.w.Tick = g.Meta.Tick
 	g.store = store.New(files, e.Rules)
+	g.known, g.soars = Known(e, g), CanFly(e, g)
 	e.Attach(g)
 	return g, nil
 }
@@ -298,7 +313,7 @@ func (g *Game) stream(most int) {
 			g.log("kept changes can't be read: " + err.Error())
 		}
 		g.w.Load(at, d)
-		g.known(at, d)
+		g.gone(at, d)
 	}
 	var gone []sim.At
 	for _, c := range g.w.Chunks() {
@@ -364,6 +379,7 @@ func (g *Game) Step(in map[uint8]Input) {
 	g.w.Step()
 	g.hear()
 	g.score()
+	g.progress()
 	if g.follow > 0 {
 		g.changes = map[sim.At]sim.Delta{}
 		for _, c := range g.w.Chunks() {
@@ -379,7 +395,8 @@ func (g *Game) cast(p *Player, in Input) {
 	p.Pick = min(max(in.Pick, 0), len(g.Engine.Spells)-1)
 	first := in.Cast && !p.was
 	p.was, p.Casting = in.Cast, in.Cast
-	if !in.Cast || p.Pick < 0 {
+	if !in.Cast || p.Pick < 0 || !g.known[p.Pick] {
+		p.Casting = false
 		return
 	}
 	for _, v := range in.Aim {

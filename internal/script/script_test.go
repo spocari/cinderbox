@@ -185,6 +185,8 @@ func TestMistakesAreNamed(t *testing.T) {
 		`spell({name: "x"})`:                    "cast",
 		`world({name: "w", layers: [["mud"]]})`: "mud",
 		`let x = ;`:                             "1.js",
+		`spell({name: "s", cast() {}}); quest({start: ["s"], towers: [{spell: "t"}], tower: 1, town: 1})`: `"t"`,
+		`spell({name: "s", cast() {}}); quest({start: ["s"], towers: [{spell: "s"}], tower: 1, town: 1})`: "twice",
 		`material("a", {kind: "powder", colors: ["#123456"]});
 world({name: "w", layers: [["a"]], towns: {every: 200, chance: 1, skirt: 9, kinds: ["x"]}})`: `"x"`,
 	} {

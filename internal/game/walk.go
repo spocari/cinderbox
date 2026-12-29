@@ -46,8 +46,8 @@ func (g *Game) walk(p *Player, in Input) {
 	if g.w.Chunk(ChunkAt(p.X, p.Y)) == nil {
 		return // nothing to stand on yet
 	}
-	p.Flying = in.Fly
-	if in.Fly {
+	p.Flying = in.Fly && g.soars
+	if p.Flying {
 		p.vx, p.vy, p.vz = mx*flySpeed, my*flySpeed, 0
 		if in.Up {
 			p.vz = flySpeed * 0.7

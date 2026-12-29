@@ -1,4 +1,5 @@
-// Towns: outpost, small village, bustling village and city. First what stands
+// Towns: outpost, small village, bustling village, city and what wizards keep
+// to themselves. First what stands
 // in them, then the towns. The worlds that have them are in 40-worlds.js. A
 // thing's front, with its door, is its low y side; the town turns it to the
 // street.
@@ -293,7 +294,39 @@ thing("field", {
 	},
 });
 
-// ---- The four towns ----
+// Where a great spell is kept. Narrower in the waist, so it can be toppled.
+thing("wizard's tower", {
+	variants: 1, size: [23, 23, 43], sink: 3,
+	build(g) {
+		const f = 3;
+		g.cone({ x: 0, y: 0, z: 0 }, 9.4, 9.4, f, "stone");
+		g.cone({ x: 0, y: 0, z: f }, 8.2, 6, 24, "warded stone");
+		g.cone({ x: 0, y: 0, z: f }, 6.2, 4, 24, "air");
+		for (const z of [f + 11, f + 23]) g.cone({ x: 0, y: 0, z }, 6, 6, 1, "planks");
+		g.cone({ x: 0, y: 0, z: f + 21 }, 6, 9.4, 4, "warded stone", { where: "air" }); // the study sticks out
+		g.cone({ x: 0, y: 0, z: f + 24 }, 9.4, 9.4, 5, "warded stone", { where: "air" });
+		g.cone({ x: 0, y: 0, z: f + 24 }, 7.4, 7.4, 5, "air");
+		g.cone({ x: 0, y: 0, z: f + 29 }, 10.6, 0.8, 9, "slate");
+		g.cone({ x: 0, y: 0, z: f + 38 }, 1, 1, 1, "slate");
+		g.ball({ x: 0, y: 0, z: f + 25 }, 2.4, "arcane crystal", { where: "air" });
+		for (let a = 0; a < 8; a++) { // lit all round
+			const x = Math.round(8.6 * Math.cos(a * Math.PI / 4)), y = Math.round(8.6 * Math.sin(a * Math.PI / 4));
+			g.box({ x: x - 1, y: y - 1, z: f + 26 }, { x: x + 1, y: y + 1, z: f + 27 }, "arcane crystal", { where: "stuff" });
+		}
+		for (const [x, y] of [[7, 0], [-7, 0], [0, 7]]) g.box({ x: x - 1, y: y - 1, z: f + 6 }, { x: x + 1, y: y + 1, z: f + 9 }, "arcane crystal", { where: "stuff" });
+		g.box({ x: -2, y: -9, z: f }, { x: 2, y: -4, z: f + 9 }, "air");
+	},
+});
+
+thing("runestone", {
+	variants: 3, size: [3, 3, 11], sink: 2,
+	build(g, n) {
+		g.box({ x: -1, y: 0, z: 0 }, { x: 1, y: 1, z: 6 + n }, "stone");
+		g.box({ x: 0, y: 0, z: 5 }, { x: 0, y: 0, z: 5 + n % 2 }, "arcane crystal");
+	},
+});
+
+// ---- The towns ----
 
 // Houses named with `least` come first and get the best places; the rest of
 // the street fronts is filled by `share`. from and to: 0 the middle, 1 the edge.
@@ -366,4 +399,15 @@ town("city", {
 	along: [{ thing: "lamp post", every: 20 }],
 	yards: [{ thing: "crates", count: 40 }, { thing: "oak", count: 26, from: 0.25 }, { thing: "bush", count: 40, from: 0.25 }],
 	stalls: { thing: "stall", count: 22 },
+});
+
+// `holds`: destroying what stands in the middle gives a great spell, in
+// destruction mode (60-quest.js).
+town("wizard's tower", {
+	share: 4, radius: 30, ways: 1, gap: 4, holds: true,
+	street: { material: "cobble", wide: 5 },
+	square: { half: 14, material: "cobble", thing: "wizard's tower" },
+	houses: [],
+	along: [{ thing: "runestone", every: 9 }],
+	yards: [{ thing: "runestone", count: 10, from: 0.6 }],
 });

@@ -436,3 +436,51 @@ func TestMenuFitsTheScreen(t *testing.T) {
 		}
 	}
 }
+
+func TestDestructionMode(t *testing.T) {
+	a := app(t, "")
+	a.opt.Mode = game.Destruction
+	a.start("Meadows", "7")
+	p := a.play
+	dst := ebiten.NewImage(640, 360)
+	a.Draw(dst)
+	spells := a.engine.Spells
+	if n := spells[p.pick].Name; n != "Fireball" || len(p.goals()) < 3 || len(p.banners) != 1 {
+		t.Fatalf("it starts with %s, goals %v, banners %v", n, p.goals(), p.banners)
+	}
+	all := make([]int, len(spells))
+	for i := range all {
+		all[i] = i
+	}
+	for _, want := range []string{"Water", "Fireball", "Water"} { // the wheel skips the rest
+		if p.pick = p.step(all, p.pick, 1); spells[p.pick].Name != want {
+			t.Fatalf("%s is next, not %s", spells[p.pick].Name, want)
+		}
+	}
+	for i := range spells {
+		if !p.has(i) && p.locked(i) == "" {
+			t.Errorf("nothing says how to get %s", spells[i].Name)
+		}
+	}
+	p.cheer(game.Event{Kind: game.Soar})
+	p.cheer(game.Event{Kind: game.Win, Name: "Black hole"})
+	for len(p.banners) > 0 {
+		p.update()
+		if p.ticks%20 == 0 {
+			a.Draw(dst)
+		}
+	}
+	a.reload()
+	if a.play.g.Meta.Mode != game.Destruction || !a.play.has(a.play.pick) {
+		t.Error("reading the rules again changed the mode")
+	}
+	for _, c := range [][3]string{{"Meadows", "", "7"}, {"Proving ground", "destruction", "a-b"}} {
+		name := c[0] + " " + c[2]
+		if c[1] != "" {
+			name = c[0] + " (" + c[1] + ") " + c[2]
+		}
+		if w, m, s := split(name); w != c[0] || m != c[1] || s != c[2] {
+			t.Errorf("%q is %q, %q, %q", name, w, m, s)
+		}
+	}
+}

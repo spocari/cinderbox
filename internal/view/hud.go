@@ -27,11 +27,12 @@ const hudMarkup = `
 <div id="bars"></div>
 <div id="what"><div id="name" class="lit"></div><div id="hint" class="dim"></div></div>
 <div id="stats" class="box"></div>
-<div id="points" class="box lit"></div>
+<div id="score"><div id="points" class="box lit"></div><div id="goals" class="box"></div></div>
 <div id="keys" class="dim">
 	<div>WASD walk, Space jump, F fly, left button casts</div>
 	<div>Wheel, 1-0 or a click picks a spell, X the other row</div>
-	<div>Right drag turns and tilts the camera, or Q E and R V; C puts it back</div>
+	<div>Right drag turns and tilts the camera,</div>
+	<div>or Q E and R V; C puts it back</div>
 	<div>- = zoom, [ ] cut the view, Esc menu</div>
 </div>`
 
@@ -43,14 +44,19 @@ const hudCSS = style + `
 .on { border: 1px solid var(--lit); background: #3a3420; }
 #what { position: absolute; left: 50%; bottom: 72px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
 #keys { position: absolute; left: 6px; top: 6px; pointer-events: none; }
-#stats { position: absolute; left: 6px; top: 68px; padding: 6px; color: var(--text); pointer-events: none; }
-#points { position: absolute; right: 6px; top: 6px; padding: 3px 8px; pointer-events: none; }
+#stats { position: absolute; left: 6px; top: 81px; padding: 6px; color: var(--text); pointer-events: none; }
+#score { position: absolute; right: 6px; top: 6px; display: flex; flex-direction: column; align-items: end; gap: 3px; pointer-events: none; }
+#points { padding: 3px 8px; pointer-events: none; }
+#goals { padding: 3px 8px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.goal { display: flex; justify-content: end; gap: 6px; color: var(--text); }
+.arrow { width: 14px; height: 13px; }
 .off { display: none; }`
 
 type hud struct {
 	p     *play
 	doc   *ui.Document
 	slots []*ui.Element
+	icons []*ebiten.Image
 	rows  []*ui.Element
 	help  int // ticks the keys are still shown
 }
@@ -77,6 +83,7 @@ func newHUD(p *play) (*hud, error) {
 		e := ui.New("div", "slot")
 		e.Data = i
 		img := icon(&s)
+		h.icons = append(h.icons, img)
 		num := ""
 		if n := place[i]; n < 10 {
 			num = fmt.Sprint((n + 1) % 10)
@@ -85,6 +92,12 @@ func newHUD(p *play) (*hud, error) {
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Scale(2, 2)
 			op.GeoM.Translate(float64(r.Min.X), float64(r.Min.Y))
+			if !p.has(i) {
+				op.ColorScale.Scale(0.13, 0.15, 0.2, 1) // its shape, no more
+				dst.DrawImage(img, op)
+				ui.DrawText(dst, "?", r.Min.X+8, r.Min.Y+5, color.NRGBA{120, 134, 154, 255})
+				return
+			}
 			dst.DrawImage(img, op)
 			if num != "" && p.pick < len(p.a.engine.Spells) && s.Row == p.a.engine.Spells[p.pick].Row {
 				ui.DrawText(dst, num, r.Max.X-7, r.Min.Y+13, color.NRGBA{0, 0, 0, 255})
@@ -154,6 +167,22 @@ func (h *hud) fill() {
 		s := &p.a.engine.Spells[show]
 		h.doc.ByID("name").Text = s.Name
 		h.doc.ByID("hint").Text = s.Hint
+		if !p.has(show) {
+			h.doc.ByID("hint").Text = p.locked(show)
+		}
+	}
+	if p.ticks%15 == 0 {
+		list, all := h.doc.ByID("goals"), p.goals()
+		list.Clear()
+		list.SetClass("off", len(all) == 0)
+		for _, g := range all {
+			t, a := ui.New("div"), ui.New("div", "arrow")
+			t.Text = g.text
+			if g.ok {
+				a.Paint = func(dst *ebiten.Image, r image.Rectangle) { p.arrow(dst, r, g.dx, g.dy) }
+			}
+			list.Append(ui.New("div", "goal").Append(t, a))
+		}
 	}
 	h.doc.ByID("points").Text = fmt.Sprintf("%d points", p.scene.Points())
 	h.doc.ByID("keys").SetClass("off", h.help <= 0)
@@ -195,7 +224,7 @@ func (h *hud) update() bool {
 		return false
 	}
 	i, ok := e.Data.(int)
-	if ok && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	if ok && h.p.has(i) && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		h.p.pick = i
 		h.p.a.snd.click()
 	}

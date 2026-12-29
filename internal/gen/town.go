@@ -1,6 +1,8 @@
 package gen
 
 import (
+	"sync"
+
 	"cinderbox/internal/sim"
 )
 
@@ -23,6 +25,7 @@ type Towns struct {
 // Town is one kind of town. Lengths are in voxels, from the middle.
 type Town struct {
 	Name   string
+	Holds  bool    // what stands in its middle is what counts of it: see Site.Counts
 	Share  float64 // how frequent it is beside the other kinds
 	Radius int
 	Ways   int // roads through the middle and out: 1 or 2
@@ -89,8 +92,9 @@ type Site struct {
 	High  int // its ground
 	reach int // to where it changes the land
 	seed  uint32
-	wide  int     // of plan
-	plan  []uint8 // see below
+	once  sync.Once // for the plan, drawn when first needed
+	wide  int       // of plan
+	plan  []uint8   // see below
 	put   []place
 }
 
@@ -127,25 +131,116 @@ func (g *World) TownAt(x, y int) *Site {
 	if len(t.Kinds) == 0 {
 		return nil
 	}
-	s := g.site(floor(x, t.Every), floor(y, t.Every))
+	s := g.place(floor(x, t.Every), floor(y, t.Every))
 	if s == nil || off(x-s.X, y-s.Y) >= s.reach*inTown {
 		return nil
 	}
 	return s
 }
 
-// site is the town in a square, or nil. It is worked out once.
-func (g *World) site(gx, gy int) *Site {
+// place is the town in a square, or nil. It is looked for once.
+func (g *World) place(gx, gy int) *Site {
 	key := [2]int{gx, gy}
 	if s, ok := g.sites.Load(key); ok {
 		return s.(*Site)
 	}
-	s := g.found(gx, gy)
+	s, _ := g.sites.LoadOrStore(key, g.found(gx, gy))
+	return s.(*Site)
+}
+
+// site is place with the town's plan drawn.
+func (g *World) site(gx, gy int) *Site {
+	s := g.place(gx, gy)
 	if s != nil {
-		s.draw()
+		s.once.Do(s.draw)
 	}
-	g.sites.Store(key, s)
 	return s
+}
+
+// Nearest is the town nearest to a place among those that ok wants, or nil if
+// there is none some squares around.
+func (g *World) Nearest(x, y int, ok func(*Site) bool) *Site {
+	const far = 5
+	t := &g.Spec.Towns
+	if len(t.Kinds) == 0 {
+		return nil
+	}
+	var best *Site
+	least := 0
+	gx, gy := floor(x, t.Every), floor(y, t.Every)
+	for r := 0; r <= far; r++ {
+		// Whatever is in this ring or further is at least so far away.
+		if d := (r - 1) * t.Every; best != nil && d > 0 && d*d > least {
+			break
+		}
+		for j := -r; j <= r; j++ {
+			for i := -r; i <= r; i++ {
+				if max(i, -i, j, -j) != r {
+					continue
+				}
+				s := g.place(gx+i, gy+j)
+				if s == nil {
+					continue
+				}
+				d := (s.X-x)*(s.X-x) + (s.Y-y)*(s.Y-y)
+				if (best == nil || d < least) && ok(s) {
+					best, least = s, d
+				}
+			}
+		}
+	}
+	return best
+}
+
+// Counts reports whether a voxel of something built counts for how much of a
+// town is left: what stands above its ground, within its wall. Of a town that
+// holds something it is only what stands in the middle.
+func (s *Site) Counts(x, y, z int) bool {
+	if z <= s.High {
+		return false
+	}
+	if m := s.Middle; s.Holds && m != nil {
+		w, d := m.Stamps[0].W, m.Stamps[0].D
+		x, y = x-s.X+w/2, y-s.Y+d/2
+		return x >= 0 && y >= 0 && x < w && y < d
+	}
+	return off(x-s.X, y-s.Y) <= s.inner()*inTown
+}
+
+// Size is how many voxels count, about: things in each other's way are few.
+func (s *Site) Size() int {
+	s.once.Do(s.draw)
+	n := 0
+	for i := range s.put {
+		p := &s.put[i]
+		if p.soft || s.Holds && i > 0 || s.Wall.Tower != nil && s.Wall.Tower.has(p.s) {
+			continue
+		}
+		for k, m := range p.s.Cells {
+			if m > 0 && p.z+k/(p.s.W*p.s.D) > s.High {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (p *Piece) has(s *Stamp) bool {
+	for i := range p.Stamps {
+		if s == &p.Stamps[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// inner is how far from the middle things may stand.
+func (s *Site) inner() int {
+	n := s.Radius - 2
+	if s.Wall.High > 0 {
+		n -= s.Wall.Thick
+	}
+	return n
 }
 
 // found looks for a place for a town in a square.
@@ -259,10 +354,7 @@ func (s *Site) draw() {
 		dice++
 		return int(Hash(s.seed, int32(dice), 77, 0) % uint32(max(1, n)))
 	}
-	inner := s.Radius - 2
-	if s.Wall.High > 0 {
-		inner -= s.Wall.Thick
-	}
+	inner := s.inner()
 
 	var lines []line
 	for i := range min(s.Ways, 2) {
@@ -542,6 +634,7 @@ func (s *Site) draw() {
 
 // clear reports whether something wild so wide may stand at a place.
 func (s *Site) clear(x, y, wide int) bool {
+	s.once.Do(s.draw)
 	x, y = x-s.X, y-s.Y
 	if off(x, y) <= (s.Radius+moat+wide/2)*inTown {
 		return false

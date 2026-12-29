@@ -86,6 +86,7 @@ type Engine struct {
 	Rules  *sim.Rules
 	Spells []Spell
 	Worlds []World
+	Quest  *Quest // nil: there is only free play
 	Hash   uint64 // of the scripts' text
 
 	vm     ekuma.VM
@@ -202,6 +203,7 @@ type jsRules struct {
 	Things []jsThing `json:"things"`
 	Towns  []jsTown  `json:"towns"`
 	Worlds []jsWorld `json:"worlds"`
+	Quest  *jsQuest  `json:"quest"`
 }
 
 // source gives scripts their random numbers from the world, so that a seed
@@ -291,6 +293,11 @@ func Load(files fs.FS, log func(string)) (*Engine, error) {
 	}
 	e.Hash = sum.Sum64()
 	e.Spells = r.Spells
+	if r.Quest != nil {
+		if e.Quest, err = e.quest(r.Quest); err != nil {
+			return nil, fmt.Errorf("quest: %w", err)
+		}
+	}
 	stamps := map[string][]gen.Stamp{}
 	for i, t := range r.Things {
 		if t.Size[0] < 1 || t.Size[1] < 1 || t.Size[2] < 1 || max(t.Size[0], t.Size[1]) > gen.MaxStamp || t.Size[2] > sim.Height {

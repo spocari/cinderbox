@@ -40,8 +40,8 @@ func (g *Game) watchOf(at sim.At) []uint64 {
 	return w
 }
 
-// known takes what was destroyed before a chunk was kept out of the count.
-func (g *Game) known(at sim.At, d sim.Delta) {
+// gone takes what was destroyed before a chunk was kept out of the count.
+func (g *Game) gone(at sim.At, d sim.Delta) {
 	if len(d) == 0 {
 		return
 	}
@@ -60,6 +60,9 @@ func (g *Game) score() {
 		}
 		if w := g.watchOf(c.At); w != nil {
 			c.Lost(w, func(x, y, z int, was sim.Mat) {
+				if g.Meta.Mode != Free {
+					g.wreck(x, y, z)
+				}
 				if p := int(g.Engine.Rules.Materials[was].Points); p > 0 {
 					h := g.heapAt(x, y)
 					h.x, h.y, h.z, h.n = h.x+x, h.y+y, h.z+z, h.n+1

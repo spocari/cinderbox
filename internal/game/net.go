@@ -21,6 +21,7 @@ import (
 type Hello struct {
 	Rules uint64 // script.Engine.Hash: both sides must have the same rules
 	World string
+	Mode  string
 	Seed  uint64
 	Tick  uint32
 	You   uint8
@@ -37,7 +38,7 @@ type Follower struct {
 func (g *Game) Follow(id uint8) (*Follower, Hello) {
 	g.follow++
 	return &Follower{g: g, id: id, have: map[sim.At]bool{}},
-		Hello{Rules: g.Engine.Hash, World: g.Meta.World, Seed: g.Meta.Seed, Tick: g.w.Tick, You: id}
+		Hello{Rules: g.Engine.Hash, World: g.Meta.World, Mode: g.Meta.Mode, Seed: g.Meta.Seed, Tick: g.w.Tick, You: id}
 }
 
 // Stop ends it.
@@ -73,6 +74,16 @@ func (f *Follower) Frame() []byte {
 	w := &writer{}
 	w.n(int(g.w.Tick))
 	w.n(g.Meta.Points)
+	w.n(len(g.Meta.Sites))
+	for _, s := range g.Meta.Sites {
+		w.i(s.X)
+		w.i(s.Y)
+		done := 0
+		if s.Done {
+			done = 1
+		}
+		w.n(s.Lost<<1 | done)
+	}
 
 	var gone, news, changed []sim.At
 	for at := range f.have {
@@ -139,7 +150,7 @@ func (f *Follower) Frame() []byte {
 		w.i(int(d.Z >> 16))
 		w.byte(byte(d.Cell.Mat()))
 	})
-	list(w, g.events, func(e Event) bool { return e.Kind == Say || near(e.X, e.Y) }, func(e Event) {
+	list(w, g.events, func(e Event) bool { return e.Kind == Say || e.Kind >= Fell || near(e.X, e.Y) }, func(e Event) {
 		w.byte(byte(e.Kind))
 		w.s(e.Name)
 		w.f(e.X)
@@ -178,6 +189,8 @@ type Mirror struct {
 	flying  []sim.Debris
 	events  []Event
 	points  int
+	quest   Quest
+	land    *gen.World
 }
 
 // NewMirror starts an empty copy of the game that said hello. e has this
@@ -190,7 +203,11 @@ func NewMirror(e *script.Engine, h Hello) (*Mirror, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Mirror{You: h.You, w: sim.New(e.Rules, &gen.World{Spec: spec, Seed: LandSeed(h.Seed)}, h.Seed)}
+	if err := checkMode(e, h.Mode); err != nil {
+		return nil, err
+	}
+	land := &gen.World{Spec: spec, Seed: LandSeed(h.Seed)}
+	m := &Mirror{You: h.You, w: sim.New(e.Rules, land, h.Seed), land: land, quest: Quest{Mode: h.Mode}}
 	m.w.Tick = h.Tick
 	return m, nil
 }
@@ -201,6 +218,8 @@ func (m *Mirror) Shots() []Shot        { return m.shots }
 func (m *Mirror) Flying() []sim.Debris { return m.flying }
 func (m *Mirror) Events() []Event      { return m.events }
 func (m *Mirror) Points() int          { return m.points }
+func (m *Mirror) Quest() Quest         { return m.quest }
+func (m *Mirror) Land() *gen.World     { return m.land }
 
 type reader struct {
 	b   []byte
@@ -261,6 +280,13 @@ func (m *Mirror) Apply(b []byte) error {
 	r := &reader{b: b}
 	m.w.Tick = uint32(r.n())
 	m.points = r.n()
+	m.quest.Sites = m.quest.Sites[:0]
+	for range r.count() {
+		s := Site{X: r.i(), Y: r.i()}
+		n := r.n()
+		s.Lost, s.Done = n>>1, n&1 != 0
+		m.quest.Sites = append(m.quest.Sites, s)
+	}
 	for range r.count() {
 		m.w.Unload(r.at())
 	}

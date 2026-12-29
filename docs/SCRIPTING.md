@@ -104,8 +104,24 @@ A house's front, with its door, is its low y side; the town turns it to the
 street. A player needs a door 4 wide and 9 high. The tallest thing settles how
 high a town can lie: there are 64 voxels in all.
 
+`holds: true` makes it a wizard's tower: destroying the thing in the middle of its
+square gives the next great spell, in destruction mode.
+
 A thing looks as it does because of what was drawn before it. Put new ones
 last, or the land of worlds already kept changes.
+
+## quest({…})
+
+How spells are come by in destruction mode; `60-quest.js`. Without it there is only
+free play. A spell it doesn't name is for free play alone, none may be in it twice.
+
+| Word | |
+|---|---|
+| `start` | names of the spells known from the start |
+| `points` | `[{ spell, at }, …]`: known once the world's points reach `at` |
+| `towers` | `[{ spell, at }, …]`: each tower destroyed gives the next, sealed until the points reach `at`, which must not go down along the list. The last is victory |
+| `flying` | the points from which players can fly (0) |
+| `tower`, `town` | the part, 0 to 1, that has to go of a tower for its spell, and of a town until it counts as destroyed |
 
 ## game
 
@@ -118,6 +134,7 @@ last, or the land of worlds already kept changes.
 | `fling(p, v, what)` | one voxel, flying; `v` in voxels a second |
 | `shower(p, r, n, what, v)` | up to `n` of them at once from a disc of radius `r`; 8000 can fly |
 | `shoot({ from, to, speed, drop, size, color, glow, model, fuse, hit, step })` | models: `fireball`, `frost`, `bomb`, `meteor` |
+| `swallow(p, { core, reach, n })` | for one step, draw what flies within `reach` towards `p`, up to `n` voxels that stand open too; what is within `core` is gone |
 | `push(p, r, speed)`, `shake(p, r)` | throw players; shake the picture of those nearer than `r` |
 | `sound(name, p, volume)`, `flash(p, r, color)`, `say(text)` | |
 | `after(seconds, fn)`, `repeat(times, seconds, fn)` | |

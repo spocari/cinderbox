@@ -30,6 +30,7 @@ type jsPart struct {
 type jsTown struct {
 	Name   string    `json:"name"`
 	Share  float64   `json:"share"`
+	Holds  bool      `json:"holds"`
 	Radius int       `json:"radius"`
 	Ways   int       `json:"ways"`
 	Gap    int       `json:"gap"`
@@ -89,7 +90,7 @@ func (e *Engine) towns(s *gen.Spec, in *jsWorld, r *jsRules, stamps map[string][
 }
 
 func (e *Engine) town(in *jsTown, r *jsRules, stamps map[string][]gen.Stamp) (gen.Town, error) {
-	out := gen.Town{Name: in.Name, Share: in.Share, Radius: in.Radius, Ways: in.Ways, Gap: max(0, in.Gap)}
+	out := gen.Town{Name: in.Name, Holds: in.Holds, Share: in.Share, Radius: in.Radius, Ways: in.Ways, Gap: max(0, in.Gap)}
 	var bad error
 	mat := func(name string) sim.Mat {
 		m, err := e.mat(name)
@@ -147,6 +148,9 @@ func (e *Engine) town(in *jsTown, r *jsRules, stamps map[string][]gen.Stamp) (ge
 			p := piece(q.Tower)
 			out.Wall.Tower = &p
 		}
+	}
+	if in.Holds && out.Middle == nil {
+		return out, errors.New("it holds something, so its square needs a thing")
 	}
 	or1 := func(p *float64) float64 {
 		if p != nil {

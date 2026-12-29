@@ -97,7 +97,7 @@ function counted(res) {
 	if (!window.WebAssembly) return stop('This browser has no WebAssembly.');
 	const go = new Go(), ask = new URLSearchParams(location.search);
 	go.argv = ['cinderbox'];
-	for (const k of ['world', 'seed', 'radius']) if (ask.get(k)) go.argv.push('-' + k + '=' + ask.get(k));
+	for (const k of ['world', 'seed', 'mode', 'radius']) if (ask.get(k)) go.argv.push('-' + k + '=' + ask.get(k));
 	let made;
 	try {
 		const [res] = await Promise.all([fetch('cinderbox.wasm'), files.start()]);

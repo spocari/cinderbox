@@ -8,7 +8,7 @@
 	const materials = [], reactions = [], spells = [], things = [], towns = [], worlds = [];
 	const timers = [];
 	const shots = new Map();
-	let nextShot = 1, blastShape = {};
+	let nextShot = 1, blastShape = {}, theQuest = null;
 
 	const need = (ok, what) => { if (!ok) throw new TypeError(what); };
 	const num = (v, d) => {
@@ -53,6 +53,9 @@
 
 	// town is a kind of town, for the towns of a world.
 	globalThis.town = (name, t) => { towns.push({ name, ...t }); };
+
+	// quest says how spells are come by in destruction mode.
+	globalThis.quest = (q) => { theQuest = q; };
 
 	globalThis.world = (w) => { worlds.push(w); };
 
@@ -103,6 +106,9 @@
 			shots.set(id, { hit, step });
 			host.shoot(id, ...pos(from), ...pos(to), num(speed), num(drop), num(size), color, num(glow), model, num(fuse), typeof step === "function");
 		},
+		// swallow draws what is loose or stands open within `reach` towards p, n
+		// voxels a call at most, and ends what comes nearer than `core`.
+		swallow(p, { core = 4, reach = 30, n = 300 } = {}) { return host.swallow(...pos(p), num(core), num(reach), num(n)); },
 		push(p, r, speed) { host.push(...pos(p), num(r), num(speed)); },
 		sound(name, p, volume = 1) { host.sound(String(name), ...pos(p), num(volume)); },
 		flash(p, r, color = "#ffd080") { host.flash(...pos(p), num(r), color); },
@@ -137,7 +143,7 @@
 				materials, reactions: out, blast: blastShape,
 				spells: spells.map(({ cast, ...s }) => s),
 				things: things.map(({ build, ...t }) => t),
-				towns, worlds,
+				towns, worlds, quest: theQuest,
 			});
 		},
 		reset() { timers.length = 0; shots.clear(); },
