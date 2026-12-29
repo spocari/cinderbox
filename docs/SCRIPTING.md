@@ -17,6 +17,7 @@ material stops the game with a message that names it; on F5 the old rules stay.
 | `hardness` | all | what a blast spends on one voxel; a fireball has 10 to spend |
 | `tags` | all | names for `react("…", "#tag")` |
 | `reach` | solid | voxels it sticks out unsupported; 255 never falls |
+| `grip` | solid | how it holds together in a rigid piece, 0 (none) to 600; see below |
 | `breaks` | solid | what it becomes when it falls or is blown off |
 | `density` | the rest | denser sinks; 1 to 255 |
 | `fall` | powder, liquid | voxels a step (1) |
@@ -30,6 +31,11 @@ material stops the game with a message that names it; on F5 the old rules stay.
 
 Chances are for one voxel and one step; there are 30 steps a second. Something
 with `decay` or `emit` never sleeps, so don't make a landscape of it.
+
+A solid with a `grip` falls as a piece instead of crumbling. From 1 up it holds
+others and stands for strength: the more, the thinner a trunk may be cut before
+it tips. Below 1 it only comes along, and breaks off where it touches
+something: leaves, glass. Without one it is ground, on which pieces stand.
 
 `tinder` and `ash` are used by `20-reactions.js` only.
 

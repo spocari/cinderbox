@@ -17,7 +17,7 @@
 
 | | |
 |---|---|
-| `internal/sim` | chunks, the automaton, blasts, debris, deltas |
+| `internal/sim` | chunks, the automaton, blasts, debris, rigid pieces, deltas |
 | `internal/gen` | land from a seed |
 | `internal/store` | regions of deltas, as files |
 | `internal/script` | rules, spells and things from JavaScript (ekuma) |
@@ -35,7 +35,7 @@ the step it last moved in, a tint.
 - **Solids** hold each other up. Resting on something passes support on whole,
   clinging costs some for each voxel, so each material has a reach. What is
   cut off runs out of support within a second and crumbles to rubble.
-  It falls voxel by voxel, not as a rigid piece.
+  What has a `grip` falls as one piece instead (below).
 - **Reactions**: a voxel with a certain neighbour turns both into something
   else, by chance. **Slow reactions** wait for random ticks, so that grass can
   grow in a world that sleeps.
@@ -53,6 +53,38 @@ the step it last moved in, a tint.
 
 Known limit: water doesn't rise in a second pipe to the level of the first.
 
+## Rigid pieces
+
+Towers topple and trees fall: `internal/sim/rigid.go`.
+
+- **Which.** Materials with a `grip` make pieces, all other solids are ground.
+  A voxel that loses what was under it has its piece looked at: what is joined
+  to it at its height or above, against what is left to stand on. It falls when
+  its weight tips it over the edge of that harder than the grip of the rest
+  holds it back. A piece that runs out of support is taken, too, if nothing
+  joins it to the ground. Two looks a chunk and step at most, and
+  none for 12 steps after one that found a hill.
+- **Limits.** 30 to 6000 voxels, within the chunk and its neighbours; more is a
+  hill and crumbles as before. 64 bodies, then the rest crumbles.
+- **Falling.** The piece leaves the automaton as a `Body`: voxels in a lattice,
+  a middle, a turn. In whole numbers, so the same on every machine. Leaves and
+  glass break off where they strike.
+- **Breaking.** A hard blow across a piece snaps it where it bends most for the
+  grip there, up to four times over. Bits become debris.
+- **Rest.** A piece that has gone over and gets no lower is braked hard, one that
+  is upright only after 90 steps: until then it may rock and still go over. Once
+  it has hardly moved for 12 steps, 6 if it is down, it is lowered onto what it
+  lies on and written back as voxels, turned; the count changes by a few in a
+  hundred. For a second after that nothing there is looked at for balance: what
+  came to rest leaning stands. Towers take some three to four seconds in all. Nothing but voxels is ever
+  kept: `World.Landed` shows a world being saved as if all had come down.
+- Bodies wait at the rim like everything, and are put down when a chunk they
+  are in goes.
+
+Known limits: bodies pass through each other and through players until they
+rest. Blasts, fire and water don't act on them on their way. They are shown and
+sent as if each outer voxel were debris, which is simple but not small.
+
 ## Multiplayer
 
 Not there yet, but nothing stands in its way:
@@ -68,7 +100,7 @@ Not there yet, but nothing stands in its way:
 - A test runs two players hundreds of voxels apart, each followed by bytes
   alone, and compares every voxel.
 
-Missing: a connection, a server program, prediction of one's own steps,
+Missing: sending a rigid piece once and then only where it is, a connection, a server program, prediction of one's own steps,
 trusting nobody's input more than now.
 
 ## Drawing
@@ -125,6 +157,11 @@ voxels were kept in 16 kB before compression; a hole from a fireball in about
 230 bytes. One player was sent about 1 kB a step while casting fireballs and
 flying, 15 kB for a whole landscape falling down.
 
+Rigid pieces, measured later on a 3.1 GHz Core i9: a step of a small world with
+a tower of 1400 voxels falling takes 0.06 ms, 0.15 ms in WebAssembly. Great
+spells take 0.1 to 0.3 ms a step more than before there were any. A falling
+tower costs a player some 6 kB a step.
+
 **Not measured or tried: real Ebitengine, a real window, a real browser, a
 graphics card, sound by ear.** The libraries' downloads were refused where this
 was written, so it ran against a software stand-in for Ebitengine.
@@ -148,7 +185,8 @@ was written, so it ran against a software stand-in for Ebitengine.
 ## Next, if wanted
 
 1. A server and a connection for `Follower` and `Mirror`.
-2. Rigid pieces: a tower that topples instead of crumbling.
+2. Rigid pieces drawn as sprites and sent as such; players hit and carried by
+   them.
 3. A goal: health, enemies that burn and drown, things to protect.
 4. Stepping chunks on several cores (window and server only).
 5. Touch controls.

@@ -314,11 +314,13 @@ func (g *Game) keep(at sim.At, d sim.Delta) {
 
 // Save writes what was changed since the last time.
 func (g *Game) Save() error {
-	for _, c := range g.w.Chunks() {
-		if c.Edited() {
-			g.keep(c.At, c.Delta())
+	g.w.Landed(func() { // what is falling is kept as if it lay where it is
+		for _, c := range g.w.Chunks() {
+			if c.Edited() {
+				g.keep(c.At, c.Delta())
+			}
 		}
-	}
+	})
 	err := g.store.Flush(func(r sim.At) bool {
 		return slices.ContainsFunc(g.w.Chunks(), func(c *sim.Chunk) bool { a, _ := c.Region(); return a == r })
 	})
@@ -543,6 +545,11 @@ func (g *Game) hear() {
 		case sim.EvCrumble:
 			fell++
 			last = e
+		case sim.EvCrash:
+			if e.Power > 60 {
+				g.once("crumble", x, y, z, min(1, 0.3+float64(e.Power)/800), 6)
+				g.Shake(x, y, z, min(40, float64(e.Power)/20))
+			}
 		case sim.EvReact:
 			if m := &g.Engine.Rules.Materials[e.Mat]; m.Name == "steam" {
 				g.once("hiss", x, y, z, 0.5, 8)

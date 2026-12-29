@@ -105,8 +105,12 @@ type Chunk struct {
 	busy      bool   // next isn't empty
 	drawn     uint64 // the layers that look different now
 	touched   []uint64
-	writes    bool // something was written since the last Changes
-	edited    bool // something was written since it was loaded
+	writes    bool      // something was written since the last Changes
+	edited    bool      // something was written since it was loaded
+	looks     [][3]int8 // places to look at for balance
+	asked     uint32    // the tick a piece was last looked for that is cut off
+	calm      uint32    // the tick from which to look for balance again
+	proven    uint32    // the tick from which to doubt it again
 }
 
 // World is the chunks that are loaded.
@@ -133,6 +137,16 @@ type World struct {
 	blasts []pending
 	events []Event
 
+	bodies  []*Body // rigid pieces on their way
+	mark    []uint8 // what is in found, by boxIndex
+	found   []int32 // the piece last looked for
+	feet    []foot  // what it stands on
+	grid    []int32 // for plot
+	hits    []contact
+	undo    []undo
+	pretend bool // write to undo afterwards
+	flying  []Debris
+
 	fronts []*front  // great blasts under way
 	room   [][]int32 // for the next ones
 	reach  []int32   // a blast's energy, voxel by voxel
@@ -151,6 +165,7 @@ const (
 	EvReact                    // Mat is what A became
 	EvCrumble                  // a solid lost its support
 	EvLand                     // debris came to rest
+	EvCrash                    // a rigid piece struck something; Power is how hard
 )
 
 // Event is something that happened, for sound and light.
@@ -230,6 +245,7 @@ func (w *World) Load(at At, d Delta) *Chunk {
 	}
 	c.At = at
 	c.drawn, c.busy, c.writes, c.edited, c.whole = ^uint64(0), false, false, false, false
+	c.looks, c.asked, c.calm, c.proven = c.looks[:0], 0, 0, 0
 	for i := range c.next {
 		c.next[i], c.cur[i] = noBox, noBox
 	}
@@ -318,6 +334,7 @@ func (w *World) Unload(at At) Delta {
 	if c == nil {
 		return nil
 	}
+	w.putDown(at)
 	d := c.Delta()
 	delete(w.chunks, at)
 	w.order = slices.DeleteFunc(w.order, func(o *Chunk) bool { return o == c })
@@ -487,11 +504,11 @@ func (w *World) WakeAll() {
 // Chunks at the rim, which can't be stepped, don't count.
 func (w *World) Asleep() bool {
 	for _, c := range w.order {
-		if c.whole && c.busy {
+		if c.whole && (c.busy || len(c.looks) > 0) {
 			return false
 		}
 	}
-	return len(w.debris) == 0 && len(w.blasts) == 0 && len(w.fronts) == 0
+	return len(w.debris) == 0 && len(w.bodies) == 0 && len(w.blasts) == 0 && len(w.fronts) == 0
 }
 
 // TakeDrawn gives the layers, one bit each, that look different since it
@@ -532,6 +549,12 @@ func (w *World) Hash() uint64 {
 	for _, d := range w.debris {
 		h = (h ^ uint64(d.X) ^ uint64(d.Z)<<32) * 1099511628211
 	}
+	for _, b := range w.bodies {
+		for k := range 3 {
+			h = (h ^ uint64(b.pos[k])) * 1099511628211
+			h = (h ^ uint64(b.turn[k][0]) ^ uint64(b.turn[k][1])<<32) * 1099511628211
+		}
+	}
 	return h
 }
 
@@ -548,7 +571,7 @@ func (w *World) MatHash() uint64 {
 	return h
 }
 
-// Count is how many voxels of a material are loaded, debris included.
+// Count is how many voxels of a material are loaded, debris and rigid pieces included.
 func (w *World) Count(m Mat) int {
 	n := 0
 	for _, c := range w.order {
@@ -561,6 +584,13 @@ func (w *World) Count(m Mat) int {
 	for _, d := range w.debris {
 		if d.Cell.Mat() == m {
 			n++
+		}
+	}
+	for _, b := range w.bodies {
+		for i := range b.parts {
+			if b.parts[i].cell.Mat() == m {
+				n++
+			}
 		}
 	}
 	return n

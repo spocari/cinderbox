@@ -301,8 +301,23 @@ func (w *World) Throw(x, y, z, vx, vy, vz float64, m Mat) bool {
 	return true
 }
 
-// Flying is the debris in flight. It is good until the next Step.
-func (w *World) Flying() []Debris { return w.debris }
+// Flying is the debris in flight, and the outer voxels of rigid pieces. It is
+// good until it is asked for again or the next Step.
+func (w *World) Flying() []Debris {
+	if len(w.bodies) == 0 {
+		return w.debris
+	}
+	w.flying = append(w.flying[:0], w.debris...)
+	for _, b := range w.bodies {
+		for i := range b.parts {
+			if p := &b.parts[i]; p.skin {
+				at := b.pos.add(b.out(p.at))
+				w.flying = append(w.flying, Debris{X: at[0], Y: at[1], Z: at[2], Cell: p.cell})
+			}
+		}
+	}
+	return w.flying
+}
 
 func (w *World) stepDebris() {
 	kept := w.debris[:0]

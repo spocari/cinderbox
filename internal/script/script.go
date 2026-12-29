@@ -106,6 +106,7 @@ type jsMaterial struct {
 	Density  uint8    `json:"density"`
 	Hardness float64  `json:"hardness"`
 	Reach    uint8    `json:"reach"`
+	Grip     float64  `json:"grip"`
 	Breaks   string   `json:"breaks"`
 	Fall     uint8    `json:"fall"`
 	Flow     uint8    `json:"flow"`
@@ -420,7 +421,7 @@ func compile(in *jsRules) (*sim.Rules, error) {
 		if !ok || kind == sim.Empty {
 			return nil, bad(fmt.Errorf("kind %q is none of solid, powder, liquid, gas", m.Kind))
 		}
-		x := sim.Material{Kind: kind, Density: m.Density, Hardness: uint16(min(65535, max(0, m.Hardness*10))), Reach: m.Reach,
+		x := sim.Material{Kind: kind, Density: m.Density, Hardness: uint16(min(65535, max(0, m.Hardness*10))), Reach: m.Reach, Grip: uint16(min(6000, max(0, math.Ceil(m.Grip*10)))),
 			Fall: m.Fall, Flow: min(m.Flow, sim.MaxFlow), Wander: m.Wander, Slide: sim.Odds(m.Slide), Decay: sim.Odds(m.Decay), Into2P: sim.Odds(m.OrChance),
 			EmitP: sim.Odds(m.EmitP), Alpha: byte255(m.Alpha, 1), Glow: byte255(&m.Glow, 0)}
 		x.Move = sim.Always

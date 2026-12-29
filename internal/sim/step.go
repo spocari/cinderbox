@@ -29,6 +29,7 @@ func (w *World) Step() {
 	w.chance(0, 0, 1)
 	w.stepBlasts()
 	w.stepDebris()
+	w.stepBodies()
 
 	// Sideways the order turns around every step, or things would drift.
 	fx, fy := w.Tick&1 != 0, w.Tick&2 != 0
@@ -38,6 +39,7 @@ func (w *World) Step() {
 		}
 		if c := w.order[k]; c.whole {
 			w.chance(c.X, c.Y, 2)
+			w.stepLooks(c)
 			w.stepChunk(c, fx, fy)
 		}
 	}
@@ -184,7 +186,8 @@ func (w *World) time(c *Chunk, x, y, z int, v Cell, m *Material) bool {
 // solid works out how well a voxel is held up. Resting on something passes
 // that support on whole; clinging to a neighbour costs some for each voxel,
 // so a ledge can only be Reach long. Cut off from the ground, what is left
-// runs down to nothing within a few steps and the piece crumbles.
+// runs down to nothing within a few steps and the piece crumbles, or falls as
+// one if its material has a grip.
 func (w *World) solid(c *Chunk, x, y, z, i int, v Cell, m *Material) {
 	if m.Reach == 255 {
 		return
@@ -211,11 +214,21 @@ func (w *World) solid(c *Chunk, x, y, z, i int, v Cell, m *Material) {
 		}
 	}
 	if s <= 0 {
+		if m.Grip >= fullGrip && c.asked != w.Tick {
+			c.asked = w.Tick // once a step will do
+			if w.cutOff(c, x, y, z) {
+				return
+			}
+		}
 		c.put(x, y, z, Cell(m.Breaks)|w.stamp|v&tintMask)
 		w.event(Event{Kind: EvCrumble, Mat: v.Mat(), X: c.X<<ChunkBits + x, Y: c.Y<<ChunkBits + y, Z: z})
 		return
 	}
 	if uint8(s) != v.Aux() {
+		// It lost what was under it. Land that is as it was made stands.
+		if m.Grip >= fullGrip && s < int(v.Aux()) && c.edited && mats[below.Mat()].Kind != Solid {
+			w.doubt(c, x, y, z)
+		}
 		c.cells[i] = v.withAux(uint8(s))
 		c.wake(x, y, z)
 	}

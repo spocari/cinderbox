@@ -20,7 +20,7 @@ material("loose soil", {
 	colors: ["#8a6440", "#7d5936", "#936d48"],
 });
 material("stone", {
-	kind: "solid", hardness: 2.4, reach: 16, breaks: "gravel", tags: ["dissolves"],
+	kind: "solid", hardness: 2.4, reach: 16, grip: 4, breaks: "gravel", tags: ["dissolves"],
 	colors: ["#83858c", "#7a7c84", "#8c8e95", "#75777f"],
 });
 material("gravel", {
@@ -36,7 +36,7 @@ material("sand", {
 	colors: ["#e0cc8c", "#d6c080", "#ead89a"],
 });
 material("glass", {
-	kind: "solid", hardness: 0.5, reach: 10, breaks: "sand", alpha: 0.45,
+	kind: "solid", hardness: 0.5, reach: 10, grip: 0.5, breaks: "sand", alpha: 0.45,
 	colors: ["#bfe6e4", "#cdeeea"],
 });
 material("snowpack", {
@@ -55,11 +55,11 @@ material("ice", {
 // ---- Wood and what grows ----
 
 material("wood", {
-	kind: "solid", hardness: 1.4, reach: 18, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", hardness: 1.4, reach: 18, grip: 40, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#7b5230", "#6e482a", "#865b37"], ash: "burning wood", tinder: 0.02,
 });
 material("planks", {
-	kind: "solid", hardness: 1.1, reach: 16, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", hardness: 1.1, reach: 16, grip: 15, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#b98a55", "#ae7f4b", "#c4965f"], ash: "burning wood", tinder: 0.03,
 });
 material("splinters", {
@@ -67,7 +67,7 @@ material("splinters", {
 	colors: ["#8f6a45", "#a27a50"], ash: "burning wood", tinder: 0.05,
 });
 material("burning wood", {
-	kind: "solid", hardness: 0.6, reach: 14, breaks: "embers", glow: 0.75,
+	kind: "solid", hardness: 0.6, reach: 14, grip: 10, breaks: "embers", glow: 0.75,
 	decay: 0.006, into: "air", or: "charcoal", orChance: 0.35, emit: "fire", emitChance: 0.1,
 	colors: ["#c4501c", "#e07a28", "#8c3414", "#f0a040"],
 });
@@ -81,7 +81,7 @@ material("embers", {
 	colors: ["#ff8a30", "#ff6a1c", "#ffb048"],
 });
 material("leaves", {
-	kind: "solid", hardness: 0.2, reach: 18, breaks: "leaf litter", tags: ["burns", "dissolves"],
+	kind: "solid", hardness: 0.2, reach: 18, grip: 0.2, breaks: "leaf litter", tags: ["burns", "dissolves"],
 	colors: ["#3f7d34", "#4a8c3c", "#37702e", "#5a9a44"], ash: "fire", tinder: 0.1,
 });
 material("leaf litter", {
@@ -96,7 +96,7 @@ material("vine", {
 // ---- Built ----
 
 material("brick", {
-	kind: "solid", hardness: 2, reach: 14, breaks: "gravel",
+	kind: "solid", hardness: 2, reach: 14, grip: 3, breaks: "gravel",
 	colors: ["#a4553f", "#984b37", "#ae6048"],
 });
 material("tnt", {

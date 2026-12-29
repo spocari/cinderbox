@@ -58,6 +58,7 @@ type Material struct {
 	Hardness uint16 // what a blast spends to break one voxel, in tenths
 	Reach    uint8  // how many voxels it can stick out sideways unsupported
 	Breaks   Mat    // what it turns into when it loses support or is thrown
+	Grip     uint16 // how it holds on to its like, in tenths; 0: no part of rigid pieces
 	hang     uint8  // support lost for each voxel sideways: 255/Reach
 
 	// What moves.
