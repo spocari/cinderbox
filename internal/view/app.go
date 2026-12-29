@@ -241,6 +241,7 @@ type play struct {
 	to     [3]float64
 	half   bool // between two steps
 	flash  []flash
+	gains  []gain
 	shake  float64 // how far the picture shakes, in pixels
 	saved  int
 	ticks  int
@@ -254,6 +255,12 @@ type play struct {
 type flash struct {
 	x, y, z, r, age float64
 	col             uint32
+}
+
+// gain is points just made, floating up from where that was.
+type gain struct {
+	x, y, z, age float64
+	n            int
 }
 
 // turn0 is the angle a world is first seen at.
@@ -445,6 +452,13 @@ func (p *play) update() {
 		}
 	}
 	p.flash = keep
+	left := p.gains[:0]
+	for _, g := range p.gains {
+		if g.age += 1.0 / 90; g.age < 1 {
+			left = append(left, g)
+		}
+	}
+	p.gains = left
 	if p.shake *= 0.94; p.shake < 0.5 {
 		p.shake = 0
 	}
@@ -469,6 +483,10 @@ func (p *play) events() {
 		case game.Shake:
 			d := math.Hypot(math.Hypot(e.X-p.cam.x, e.Y-p.cam.y), e.Z-p.cam.z)
 			p.shake = max(p.shake, min(9, e.Size/12)*(1-d/max(e.Size, 1)))
+		case game.Score:
+			if len(p.gains) < 60 {
+				p.gains = append(p.gains, gain{e.X, e.Y, e.Z, 0, int(e.Size)})
+			}
 		case game.Say:
 			p.a.say(e.Name)
 		}
@@ -529,6 +547,7 @@ func (p *play) draw(dst *ebiten.Image) {
 	p.drawLight(dst)
 	p.drawOutlines(dst)
 	p.drawAim(dst)
+	p.drawGains(dst)
 	p.cam = calm
 	p.hud.draw(dst)
 	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1

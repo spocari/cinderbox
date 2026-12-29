@@ -285,7 +285,33 @@ func (g *World) Generate(at sim.At, out *[sim.ChunkVoxels]sim.Mat) {
 	for i := range s.Things {
 		g.strew(i, &s.Things[i], bx, by, out)
 	}
-	g.build(bx, by, &tops, out)
+	g.build(bx, by, &tops, false, out)
+}
+
+// Built gives the voxels of a chunk that belong to something people built, one
+// bit each by number, or nil if there are none. What is soft grew there, and
+// streets don't count.
+func (g *World) Built(at sim.At) []uint64 {
+	const n = sim.ChunkSize
+	var out [sim.ChunkVoxels]sim.Mat
+	bx, by := at.X*n, at.Y*n
+	for i := range g.Spec.Things {
+		if t := &g.Spec.Things[i]; !t.Soft {
+			g.strew(i, t, bx, by, &out)
+		}
+	}
+	var tops [n * n]int // no ground, so nothing gets paved
+	g.build(bx, by, &tops, true, &out)
+	var bits []uint64
+	for i, m := range out {
+		if m != sim.Air {
+			if bits == nil {
+				bits = make([]uint64, sim.ChunkVoxels/64)
+			}
+			bits[i>>6] |= 1 << (i & 63)
+		}
+	}
+	return bits
 }
 
 // pillar reports whether a cave leaves a column standing here, so that no

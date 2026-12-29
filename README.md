@@ -53,6 +53,9 @@ database.
 | Read the rules again | F5 (window, started with `-rules`) |
 | Menu, full screen | Esc, F11 |
 
+Destroying buildings gives points. They float up in gold where they were made;
+the world's total is in the upper right corner.
+
 ## Change it
 
 Materials, reactions, spells, trees, buildings and worlds are JavaScript in

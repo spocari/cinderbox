@@ -33,6 +33,28 @@ func (c *Chunk) Delta() Delta {
 	return d
 }
 
+// TakeNews reports whether anything was written since it was last asked.
+func (c *Chunk) TakeNews() bool {
+	n := c.news
+	c.news = false
+	return n
+}
+
+// Lost gives f each voxel of watch, one bit each by number, that was written
+// since the last Changes and isn't what the generator made any more: where
+// and of what it was. It takes them out of watch, so each is given once.
+func (c *Chunk) Lost(watch []uint64, f func(x, y, z int, was Mat)) {
+	for k, b := range c.touched {
+		for b &= watch[k]; b != 0; b &= b - 1 {
+			i := k<<6 | bits.TrailingZeros64(b)
+			if c.cells[i].Mat() != c.base[i] {
+				watch[k] &^= 1 << (i & 63)
+				f(c.X<<ChunkBits+i&chunkMask, c.Y<<ChunkBits+i>>ChunkBits&chunkMask, i>>(2*ChunkBits), c.base[i])
+			}
+		}
+	}
+}
+
 // Changes gives the voxels written since it was last asked, as they are now.
 func (c *Chunk) Changes(into Delta) Delta {
 	if !c.writes {

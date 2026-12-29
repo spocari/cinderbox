@@ -106,6 +106,7 @@ type Chunk struct {
 	drawn     uint64 // the layers that look different now
 	touched   []uint64
 	writes    bool      // something was written since the last Changes
+	news      bool      // and since the last TakeNews
 	edited    bool      // something was written since it was loaded
 	looks     [][3]int8 // places to look at for balance
 	asked     uint32    // the tick a piece was last looked for that is cut off
@@ -244,7 +245,7 @@ func (w *World) Load(at At, d Delta) *Chunk {
 		c = &Chunk{touched: make([]uint64, ChunkVoxels/64)}
 	}
 	c.At = at
-	c.drawn, c.busy, c.writes, c.edited, c.whole = ^uint64(0), false, false, false, false
+	c.drawn, c.busy, c.writes, c.news, c.edited, c.whole = ^uint64(0), false, false, false, false, false
 	c.looks, c.asked, c.calm, c.proven = c.looks[:0], 0, 0, 0
 	for i := range c.next {
 		c.next[i], c.cur[i] = noBox, noBox
@@ -428,7 +429,7 @@ func (c *Chunk) put(x, y, z int, v Cell) {
 	n.cells[i] = v
 	n.redraw(x&chunkMask, y&chunkMask, z)
 	n.touched[i>>6] |= 1 << (i & 63)
-	n.writes, n.edited = true, true
+	n.writes, n.news, n.edited = true, true, true
 	n.wake(x&chunkMask, y&chunkMask, z)
 }
 

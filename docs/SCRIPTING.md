@@ -18,6 +18,7 @@ material stops the game with a message that names it; on F5 the old rules stay.
 | `tags` | all | names for `react("…", "#tag")` |
 | `reach` | solid | voxels it sticks out unsupported; 255 never falls |
 | `grip` | solid | how it holds together in a rigid piece, 0 (none) to 600; see below |
+| `points` | solid | what one voxel of it is worth in a building (0), in steps of 0.01 |
 | `breaks` | solid | what it becomes when it falls or is blown off |
 | `density` | the rest | denser sinks; 1 to 255 |
 | `fall` | powder, liquid | voxels a step (1) |
@@ -62,7 +63,8 @@ the bar; 0) and `cast({ to, from, first })`.
 A thing's `build(g, n)` draws variant `n`, middle at 0, 0, lowest layer at
 height 0. `variants`, `size` (at most 32 × 32), `sink` (layers under ground),
 `soft` (fills only air: plants). What isn't joined to its lowest part is
-taken off.
+taken off. What isn't `soft` counts as built: destroying it gives the `points` of
+its materials.
 
 A world has `name`, `hint`, `base` (height), `hills` (`scale`, `amount`,
 `ridge`), `layers` from the top, `sea` (`height`, `material`, `shore`,

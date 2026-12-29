@@ -91,6 +91,7 @@ const (
 	Flash
 	Say
 	Shake
+	Score // Size is how many points
 )
 
 // Scene is what there is to show.
@@ -100,6 +101,7 @@ type Scene interface {
 	Shots() []Shot
 	Flying() []sim.Debris
 	Events() []Event // of the last step
+	Points() int
 }
 
 // Options are what a game can be started with.
@@ -115,6 +117,7 @@ type Meta struct {
 	World   string                `json:"world"`
 	Seed    uint64                `json:"seed"`
 	Tick    uint32                `json:"tick"`
+	Points  int                   `json:"points"`
 	Players map[string][3]float64 `json:"players"`
 }
 
@@ -137,6 +140,8 @@ type Game struct {
 	simEv   []sim.Event
 	quiet   map[string]int // when a sound may be made again
 	broken  map[sim.At]bool
+	watch   map[sim.At][]uint64 // score.go
+	heaps   []heap
 	log     func(string)
 	changes map[sim.At]sim.Delta // of the last step, while anybody follows
 	follow  int
@@ -156,7 +161,7 @@ func SeedOf(s string) uint64 {
 
 // Open goes on with the world kept in files, or starts one there.
 func Open(e *script.Engine, files store.Files, o Options, log func(string)) (*Game, error) {
-	g := &Game{Engine: e, files: files, radius: max(2, o.Radius), quiet: map[string]int{}, broken: map[sim.At]bool{}, log: log}
+	g := &Game{Engine: e, files: files, radius: max(2, o.Radius), quiet: map[string]int{}, broken: map[sim.At]bool{}, watch: map[sim.At][]uint64{}, log: log}
 	b, err := files.Read(metaFile)
 	if err != nil {
 		return nil, err
@@ -293,6 +298,7 @@ func (g *Game) stream(most int) {
 			g.log("kept changes can't be read: " + err.Error())
 		}
 		g.w.Load(at, d)
+		g.known(at, d)
 	}
 	var gone []sim.At
 	for _, c := range g.w.Chunks() {
@@ -302,6 +308,7 @@ func (g *Game) stream(most int) {
 	}
 	for _, at := range gone {
 		g.keep(at, g.w.Unload(at))
+		delete(g.watch, at)
 	}
 }
 
@@ -331,7 +338,9 @@ func (g *Game) Save() error {
 	for _, p := range g.players {
 		g.Meta.Players[p.Name] = [3]float64{p.X, p.Y, p.Z}
 	}
-	b, err := json.MarshalIndent(&g.Meta, "", "\t")
+	meta := g.Meta
+	meta.Points += g.unpaid()
+	b, err := json.MarshalIndent(&meta, "", "\t")
 	if err != nil {
 		return err
 	}
@@ -354,6 +363,7 @@ func (g *Game) Step(in map[uint8]Input) {
 	g.flyShots()
 	g.w.Step()
 	g.hear()
+	g.score()
 	if g.follow > 0 {
 		g.changes = map[sim.At]sim.Delta{}
 		for _, c := range g.w.Chunks() {

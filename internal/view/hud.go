@@ -27,6 +27,7 @@ const hudMarkup = `
 <div id="bars"></div>
 <div id="what"><div id="name" class="lit"></div><div id="hint" class="dim"></div></div>
 <div id="stats" class="box"></div>
+<div id="points" class="box lit"></div>
 <div id="keys" class="dim">
 	<div>WASD walk, Space jump, F fly, left button casts</div>
 	<div>Wheel, 1-0 or a click picks a spell, X the other row</div>
@@ -43,6 +44,7 @@ const hudCSS = style + `
 #what { position: absolute; left: 50%; bottom: 72px; translate: -50% 0; display: flex; gap: 10px; pointer-events: none; }
 #keys { position: absolute; left: 6px; top: 6px; pointer-events: none; }
 #stats { position: absolute; left: 6px; top: 68px; padding: 6px; color: var(--text); pointer-events: none; }
+#points { position: absolute; right: 6px; top: 6px; padding: 3px 8px; pointer-events: none; }
 .off { display: none; }`
 
 type hud struct {
@@ -153,6 +155,7 @@ func (h *hud) fill() {
 		h.doc.ByID("name").Text = s.Name
 		h.doc.ByID("hint").Text = s.Hint
 	}
+	h.doc.ByID("points").Text = fmt.Sprintf("%d points", p.scene.Points())
 	h.doc.ByID("keys").SetClass("off", h.help <= 0)
 	st := h.doc.ByID("stats")
 	st.SetClass("off", !p.stats)
@@ -210,6 +213,24 @@ func (h *hud) draw(dst *ebiten.Image) {
 	}
 	h.doc.Draw(dst)
 	h.doc.DrawTop(dst)
+}
+
+// drawGains writes points where they were made, the more the bigger.
+func (p *play) drawGains(dst *ebiten.Image) {
+	for _, g := range p.gains {
+		s, k := fmt.Sprintf("+%d", g.n), 2
+		if g.n >= 50 {
+			k = 3
+		}
+		sx, sy := p.cam.project(g.x, g.y, g.z)
+		x := int(sx) - k*ui.TextWidth(s)/2
+		y := int(sy - 12 - 36*(1-(1-g.age)*(1-g.age))) // fast at first
+		a := uint8(255 * min(1, 3*(1-g.age)))
+		for _, d := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+			ui.DrawTextScaled(dst, s, x+d[0], y+d[1], float64(k), color.NRGBA{40, 24, 0, a})
+		}
+		ui.DrawTextScaled(dst, s, x, y, float64(k), color.NRGBA{255, 208, 64, a})
+	}
 }
 
 func (a *App) drawNotes(dst *ebiten.Image) {

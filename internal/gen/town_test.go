@@ -144,3 +144,26 @@ func TestTownsDependOnPlaceOnly(t *testing.T) {
 		}
 	}
 }
+
+// What counts as built is made of what the chunk has there, and streets,
+// ground and plants aren't.
+func TestBuilt(t *testing.T) {
+	g := &World{Spec: townSpec(), Seed: 3}
+	s := sites(t, g)[0]
+	seen := map[sim.Mat]int{}
+	var c [sim.ChunkVoxels]sim.Mat
+	for x := -4; x <= 4; x++ {
+		at := sim.ChunkOf(s.X+x*sim.ChunkSize, s.Y)
+		g.Generate(at, &c)
+		for i, b := range g.Built(at) {
+			for k := range 64 {
+				if b>>k&1 != 0 {
+					seen[c[i<<6|k]]++
+				}
+			}
+		}
+	}
+	if seen[tWall] == 0 || seen[tHouse] == 0 || seen[sim.Air]+seen[tGrass]+seen[tRoad] > 0 {
+		t.Errorf("built of %v", seen)
+	}
+}

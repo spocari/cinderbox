@@ -558,8 +558,8 @@ func (s *Site) clear(x, y, wide int) bool {
 
 // ---- Building ----
 
-// build puts what a chunk has of towns into it.
-func (g *World) build(bx, by int, tops *[sim.ChunkSize * sim.ChunkSize]int, out *[sim.ChunkVoxels]sim.Mat) {
+// build puts what a chunk has of towns into it; hard leaves out what is soft.
+func (g *World) build(bx, by int, tops *[sim.ChunkSize * sim.ChunkSize]int, hard bool, out *[sim.ChunkVoxels]sim.Mat) {
 	t := &g.Spec.Towns
 	if len(t.Kinds) == 0 {
 		return
@@ -577,8 +577,9 @@ func (g *World) build(bx, by int, tops *[sim.ChunkSize * sim.ChunkSize]int, out 
 				}
 			}
 			for i := range s.put {
-				p := &s.put[i]
-				g.stamp(p.s, p.turn, p.x-bx, p.y-by, p.z, p.soft, out)
+				if p := &s.put[i]; !hard || !p.soft {
+					g.stamp(p.s, p.turn, p.x-bx, p.y-by, p.z, p.soft, out)
+				}
 			}
 		}
 	}

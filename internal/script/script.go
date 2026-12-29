@@ -124,6 +124,7 @@ type jsMaterial struct {
 	Glow     float64  `json:"glow"`
 	Ash      string   `json:"ash"`    // these two are for reactions in the
 	Tinder   float64  `json:"tinder"` // scripts, and mean nothing here
+	Points   float64  `json:"points"`
 }
 
 type jsReaction struct {
@@ -435,7 +436,7 @@ func compile(in *jsRules) (*sim.Rules, error) {
 		}
 		x := sim.Material{Kind: kind, Density: m.Density, Hardness: uint16(min(65535, max(0, m.Hardness*10))), Reach: m.Reach, Grip: uint16(min(6000, max(0, math.Ceil(m.Grip*10)))),
 			Fall: m.Fall, Flow: min(m.Flow, sim.MaxFlow), Wander: m.Wander, Slide: sim.Odds(m.Slide), Decay: sim.Odds(m.Decay), Into2P: sim.Odds(m.OrChance),
-			EmitP: sim.Odds(m.EmitP), Alpha: byte255(m.Alpha, 1), Glow: byte255(&m.Glow, 0)}
+			Points: uint16(min(65535, max(0, math.Round(m.Points*100)))), EmitP: sim.Odds(m.EmitP), Alpha: byte255(m.Alpha, 1), Glow: byte255(&m.Glow, 0)}
 		x.Move = sim.Always
 		if m.Move != nil {
 			x.Move = sim.Odds(*m.Move)

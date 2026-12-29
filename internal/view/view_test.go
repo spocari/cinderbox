@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"cinderbox/internal/game"
+	"cinderbox/internal/gen"
 	"cinderbox/internal/script"
 	"cinderbox/internal/sim"
 	"cinderbox/internal/store"
@@ -351,5 +353,37 @@ func BenchmarkAddPage(b *testing.B) {
 	for b.Loop() {
 		a.play.land.addPage()
 		a.play.land.free = a.play.land.free[:0]
+	}
+}
+
+// Points float up where they were made and go again.
+func TestPointsFloatUp(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	w := p.scene.World()
+	g := gen.World{Spec: &a.engine.Worlds[2].Spec, Seed: game.LandSeed(7)}
+	for _, c := range w.Chunks() {
+		for i, b := range g.Built(c.At) {
+			for k := range 64 {
+				if n := i<<6 | k; b>>k&1 != 0 {
+					w.Set(c.X*sim.ChunkSize+n%sim.ChunkSize, c.Y*sim.ChunkSize+n/sim.ChunkSize%sim.ChunkSize, n/sim.ChunkSize/sim.ChunkSize, sim.Air)
+				}
+			}
+		}
+	}
+	dst, seen := ebiten.NewImage(640, 360), 0
+	for range 60 * 5 {
+		p.update()
+		seen = max(seen, len(p.gains))
+		p.draw(dst)
+	}
+	if seen == 0 || p.scene.Points() == 0 {
+		t.Fatalf("%d numbers for %d points", seen, p.scene.Points())
+	}
+	if len(p.gains) != 0 {
+		t.Errorf("%d numbers are still there", len(p.gains))
+	}
+	if got, want := p.hud.doc.ByID("points").Text, fmt.Sprintf("%d points", p.scene.Points()); got != want {
+		t.Errorf("the total reads %q, should be %q", got, want)
 	}
 }

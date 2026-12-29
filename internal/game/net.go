@@ -72,6 +72,7 @@ func (f *Follower) Frame() []byte {
 	near := func(x, y float64) bool { return sees(ChunkAt(x, y), g.radius) }
 	w := &writer{}
 	w.n(int(g.w.Tick))
+	w.n(g.Meta.Points)
 
 	var gone, news, changed []sim.At
 	for at := range f.have {
@@ -176,6 +177,7 @@ type Mirror struct {
 	shots   []Shot
 	flying  []sim.Debris
 	events  []Event
+	points  int
 }
 
 // NewMirror starts an empty copy of the game that said hello. e has this
@@ -198,6 +200,7 @@ func (m *Mirror) Players() []Player    { return m.players }
 func (m *Mirror) Shots() []Shot        { return m.shots }
 func (m *Mirror) Flying() []sim.Debris { return m.flying }
 func (m *Mirror) Events() []Event      { return m.events }
+func (m *Mirror) Points() int          { return m.points }
 
 type reader struct {
 	b   []byte
@@ -257,6 +260,7 @@ func (r *reader) delta() sim.Delta {
 func (m *Mirror) Apply(b []byte) error {
 	r := &reader{b: b}
 	m.w.Tick = uint32(r.n())
+	m.points = r.n()
 	for range r.count() {
 		m.w.Unload(r.at())
 	}

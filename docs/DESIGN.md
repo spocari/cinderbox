@@ -102,6 +102,23 @@ Known limits: bodies pass through each other and through players until they
 rest. Blasts, fire and water don't act on them on their way. They are shown and
 sent as if each outer voxel were debris, which is simple but not small.
 
+## Points
+
+`internal/game/score.go`; what a voxel is worth is each material's `points`.
+
+- Destroying what people built gives points: whatever a thing that isn't `soft`
+  or a town's wall is made of. Land, trees, streets and what players put up give
+  none. `gen.World.Built` says which voxels of a chunk those are; it is asked
+  when something in the chunk first changes.
+- A voxel counts once, when it first is something else than the generator made
+  it, whatever did that: a blast, fire, acid, a fall. Put back and destroyed
+  again it gives nothing, unless its chunk was let go in between.
+- What goes within 20 voxels of a place is counted together and paid as one
+  event, once it is quiet there or after 40 steps: the number that floats up.
+  Fractions wait for more.
+- One total for a world and all its players, kept in `world.json` and sent to
+  mirrors. Who destroyed something isn't known: fires and falls have no owner.
+
 ## Multiplayer
 
 Not there yet, but nothing stands in its way:
@@ -184,9 +201,13 @@ plan of a city takes 2 ms, once, 5 ms in WebAssembly, 10 ms at worst. Reading
 the rules takes 50 ms with all the houses, 240 ms in WebAssembly. Five seconds
 of fireballs in a city: 0.8 ms a step, 11 ms at worst.
 
-**Not measured or tried: real Ebitengine, a real window, a real browser, a
-graphics card, sound by ear.** The libraries' downloads were refused where this
-was written, so it ran against a software stand-in for Ebitengine.
+Counting points on it takes 3 µs a step while a nuke goes off in a city, 1 ms at
+worst. A fireball at a house gives about 10 points, a nuke 900 in a small
+village and 2300 in a city.
+
+**Not measured or tried: a real browser, sound by ear, frame times on a real
+graphics card.** The drawing was first written against a software stand-in for
+Ebitengine; since then a city was looked at in a real window on Windows.
 
 ## Chosen without asking: change any of it
 
@@ -201,6 +222,7 @@ was written, so it ran against a software stand-in for Ebitengine.
   blizzard, lava flood, acid rain, dune.
 - Three worlds: Meadows, Highlands, Proving ground. The first two have towns.
 - Four towns: outpost, small village, bustling village, city. Nobody lives there.
+- What destroying buildings is worth. Points buy nothing yet.
 - Nobody gets hurt. Blasts only throw the player.
 - Player: 26 voxels a second, jumps 6 high, steps up 3.
 - The picture is drawn at half size on a 720-line window, for the pixel look.
@@ -210,6 +232,6 @@ was written, so it ran against a software stand-in for Ebitengine.
 1. A server and a connection for `Follower` and `Mirror`.
 2. Rigid pieces drawn as sprites and sent as such; players hit and carried by
    them.
-3. A goal: health, enemies that burn and drown, things to protect.
+3. A goal: rewards for points, health, enemies that burn and drown, things to protect.
 4. Stepping chunks on several cores (window and server only).
 5. Touch controls.

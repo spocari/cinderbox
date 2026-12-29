@@ -76,6 +76,8 @@ type Material struct {
 	Emit   Mat    // what it puts into empty neighbours
 	EmitP  Chance
 
+	Points uint16 // what a voxel of it is worth in a building, in hundredths; the game counts them
+
 	// Looks. The view reads these; the simulation doesn't.
 	Colors []uint32 // 0xRRGGBB, one picked for each voxel
 	Alpha  uint8

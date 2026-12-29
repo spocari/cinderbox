@@ -20,7 +20,7 @@ material("loose soil", {
 	colors: ["#8a6440", "#7d5936", "#936d48"],
 });
 material("stone", {
-	kind: "solid", hardness: 2.4, reach: 16, grip: 4, breaks: "gravel", tags: ["dissolves"],
+	kind: "solid", points: 0.04, hardness: 2.4, reach: 16, grip: 4, breaks: "gravel", tags: ["dissolves"],
 	colors: ["#83858c", "#7a7c84", "#8c8e95", "#75777f"],
 });
 material("gravel", {
@@ -36,7 +36,7 @@ material("sand", {
 	colors: ["#e0cc8c", "#d6c080", "#ead89a"],
 });
 material("glass", {
-	kind: "solid", hardness: 0.5, reach: 10, grip: 0.5, breaks: "sand", alpha: 0.45,
+	kind: "solid", points: 0.05, hardness: 0.5, reach: 10, grip: 0.5, breaks: "sand", alpha: 0.45,
 	colors: ["#bfe6e4", "#cdeeea"],
 });
 material("snowpack", {
@@ -55,11 +55,11 @@ material("ice", {
 // ---- Wood and what grows ----
 
 material("wood", {
-	kind: "solid", hardness: 1.4, reach: 18, grip: 40, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.03, hardness: 1.4, reach: 18, grip: 40, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#7b5230", "#6e482a", "#865b37"], ash: "burning wood", tinder: 0.02,
 });
 material("planks", {
-	kind: "solid", hardness: 1.1, reach: 16, grip: 15, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.03, hardness: 1.1, reach: 16, grip: 15, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#b98a55", "#ae7f4b", "#c4965f"], ash: "burning wood", tinder: 0.03,
 });
 material("splinters", {
@@ -96,7 +96,7 @@ material("vine", {
 // ---- Built ----
 
 material("brick", {
-	kind: "solid", hardness: 2, reach: 14, grip: 3, breaks: "gravel",
+	kind: "solid", points: 0.04, hardness: 2, reach: 14, grip: 3, breaks: "gravel",
 	colors: ["#a4553f", "#984b37", "#ae6048"],
 });
 material("tnt", {
@@ -155,35 +155,35 @@ material("path", {
 	colors: ["#a58a5e", "#9b8056", "#ae9468", "#94794f"],
 });
 material("cobble", {
-	kind: "solid", hardness: 2, reach: 8, breaks: "gravel", tags: ["dissolves"],
+	kind: "solid", points: 0.04, hardness: 2, reach: 8, breaks: "gravel", tags: ["dissolves"],
 	colors: ["#8b8983", "#7c7a75", "#979590", "#706e6a"],
 });
 material("plaster", {
-	kind: "solid", hardness: 0.9, reach: 14, grip: 4, breaks: "sand", tags: ["dissolves"],
+	kind: "solid", points: 0.03, hardness: 0.9, reach: 14, grip: 4, breaks: "sand", tags: ["dissolves"],
 	colors: ["#e6dcc4", "#ddd2b8", "#ece4d0"],
 });
 material("roof tiles", {
-	kind: "solid", hardness: 1.2, reach: 16, grip: 3, breaks: "gravel",
+	kind: "solid", points: 0.04, hardness: 1.2, reach: 16, grip: 3, breaks: "gravel",
 	colors: ["#b5533a", "#a64a33", "#c15f43", "#983f2c"],
 });
 material("slate", {
-	kind: "solid", hardness: 1.5, reach: 16, grip: 3, breaks: "gravel",
+	kind: "solid", points: 0.04, hardness: 1.5, reach: 16, grip: 3, breaks: "gravel",
 	colors: ["#50607a", "#475670", "#5a6b86"],
 });
 material("thatch", {
-	kind: "solid", hardness: 0.4, reach: 16, grip: 2, breaks: "leaf litter", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.02, hardness: 0.4, reach: 16, grip: 2, breaks: "leaf litter", tags: ["burns", "dissolves"],
 	colors: ["#c9a552", "#bd9846", "#d4b264", "#b08b3e"], ash: "fire", tinder: 0.1,
 });
 material("red cloth", {
-	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.03, hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#c23b3b", "#b43434", "#cc4848"], ash: "fire", tinder: 0.12,
 });
 material("blue cloth", {
-	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.03, hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#3f68b8", "#385ea8", "#4a75c6"], ash: "fire", tinder: 0.12,
 });
 material("canvas", {
-	kind: "solid", hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
+	kind: "solid", points: 0.03, hardness: 0.2, reach: 16, grip: 0.5, breaks: "splinters", tags: ["burns", "dissolves"],
 	colors: ["#d8ccae", "#cfc2a2", "#e0d6bc"], ash: "fire", tinder: 0.12,
 });
 material("wheat", {
@@ -192,6 +192,6 @@ material("wheat", {
 });
 // It holds a flame: whoever breaks one has embers about.
 material("lamp", {
-	kind: "solid", hardness: 0.3, reach: 6, grip: 0.5, breaks: "embers", glow: 0.95,
+	kind: "solid", points: 0.5, hardness: 0.3, reach: 6, grip: 0.5, breaks: "embers", glow: 0.95,
 	colors: ["#ffd27a", "#ffc860"],
 });
