@@ -127,7 +127,9 @@ sent as if each outer voxel were debris, which is simple but not small.
   the same land, wizard's towers included.
 - A wizard's tower is a kind of town that `holds` something, so it has its own
   square of the world and level ground. About one square in five is one.
-- For each town the voxels destroyed are counted, once each like points, and kept.
+- For each town the voxels destroyed are counted, once each like points, and kept,
+  in free play as well: the wizard gloats over a town (`cackle`) or a tower
+  (`laugh`) in both modes, once each. All players hear it, however far away.
   What counts stands above its ground: of a tower only the tower itself.
 - Which spells are known isn't kept: it follows from the points and the number of
   towers destroyed. So new numbers in the rules hold for kept worlds at once.

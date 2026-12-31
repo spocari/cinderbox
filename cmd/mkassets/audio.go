@@ -191,6 +191,8 @@ func sounds() []sound {
 		{"freeze", chime, []int{12, 16, x, 19, x, 24}, 30},
 		{"learn", chime, []int{0, x, 4, x, 7, x, 12, x, x, 7, x, 12}, 44},
 		{"victory", chime, []int{0, 7, x, x, 0, 7, x, x, 4, 12, x, x, x, 5, 12, x, x, 7, 14, x, x, x, 12, 16, 19, x, x, x, 24}, 54},
+		{"cackle", cackle(), []int{0}, 64},
+		{"laugh", maniacal(), []int{0}, 64},
 		{"dig", rush("dig", 0.16, 1500, 500, 18), []int{0}, 50},
 		{"place", sweep("place", "tri", 0.1, 260, 170, 24, 0.3), []int{0}, 44},
 		{"click", sweep("click", "sine", 0.05, 900, 700, 40, 0.1), []int{0}, 34},

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"testing"
@@ -481,6 +482,44 @@ func TestDestructionMode(t *testing.T) {
 		}
 		if w, m, s := split(name); w != c[0] || m != c[1] || s != c[2] {
 			t.Errorf("%q is %q, %q, %q", name, w, m, s)
+		}
+	}
+}
+
+// The wizard has a laugh for towns and one for towers, whole and neither
+// silent nor clipped away.
+func TestWizardGloats(t *testing.T) {
+	for _, tower := range []bool{false, true} {
+		name := gloat(tower)
+		b := render(name)
+		if secs := float64(len(b)) / 8 / sampleRate; secs < 2.5 || secs > 3.38 { // render stops at 3.41
+			t.Errorf("%s takes %.2f s", name, secs)
+		}
+		most := 0.0
+		for i := 0; i+4 <= len(b); i += 4 {
+			most = max(most, math.Abs(float64(math.Float32frombits(binary.LittleEndian.Uint32(b[i:])))))
+		}
+		if most < 0.1 || most > 1 {
+			t.Errorf("%s is %.2f loud", name, most)
+		}
+	}
+	a := app(t, "")
+	a.snd.muted = false
+	for _, mode := range []string{game.Free, game.Destruction} {
+		a.opt.Mode = mode
+		a.start("Meadows", "7")
+		p := a.play
+		for _, tower := range []bool{false, true} {
+			s := p.scene.Land().Nearest(0, 0, func(s *gen.Site) bool { return s.Holds == tower })
+			clear(a.snd.last)
+			n := len(p.banners)
+			p.cheer(game.Event{Kind: game.Fell, Name: s.Name, X: float64(s.X), Y: float64(s.Y)})
+			if a.snd.last[gloat(tower)].IsZero() || !a.snd.last[gloat(!tower)].IsZero() {
+				t.Errorf("mode %q: wrong laugh for a %s", mode, s.Name)
+			}
+			if (len(p.banners) > n) != (mode == game.Destruction) {
+				t.Errorf("mode %q: %d banners", mode, len(p.banners)-n)
+			}
 		}
 	}
 }

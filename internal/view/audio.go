@@ -138,7 +138,13 @@ func (s *sounds) click() { s.play("click", 1) }
 // play plays an effect. Many of one kind at once would only be noise, so
 // each waits a moment before it plays again. A name without a file is
 // silent.
-func (s *sounds) play(name string, volume float64) {
+func (s *sounds) play(name string, volume float64) { s.start(name, volume, 20) }
+
+// speak plays the wizard's voice, which is heard however much else is.
+func (s *sounds) speak(name string) { s.start(name, 1, 24) }
+
+// start plays an effect unless more than so many are playing.
+func (s *sounds) start(name string, volume float64, most int) {
 	if s.muted || !(volume >= 0.03) || time.Since(s.last[name]) < 60*time.Millisecond {
 		return
 	}
@@ -160,7 +166,7 @@ func (s *sounds) play(name string, volume float64) {
 		}
 	}
 	s.live = keep
-	if len(s.live) > 20 {
+	if len(s.live) > most {
 		return
 	}
 	p := s.ctx.NewPlayerF32FromBytes(b)

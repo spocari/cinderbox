@@ -112,12 +112,26 @@ func spellOf(e *script.Engine, name string) int {
 	return slices.IndexFunc(e.Spells, func(s script.Spell) bool { return s.Name == name })
 }
 
+// gloat is how the wizard laughs at a town destroyed, or at a wizard's tower.
+func gloat(tower bool) string {
+	if tower {
+		return "laugh"
+	}
+	return "cackle"
+}
+
 // cheer takes in the news of a step.
 func (p *play) cheer(e game.Event) {
 	switch e.Kind {
 	case game.Fell:
+		t := p.scene.Land().TownAt(int(e.X), int(e.Y))
+		tower := t != nil && t.Holds
+		p.a.snd.speak(gloat(tower))
+		if p.scene.Quest().Mode == game.Free {
+			break // nothing to be earned, so no banner
+		}
 		b := banner{"DESTROYED", "The " + e.Name + " is no more", -1, false, 60 * 2}
-		if t := p.scene.Land().TownAt(int(e.X), int(e.Y)); t != nil && t.Holds {
+		if tower {
 			if name, at, ok := p.sealed(p.towers()); ok {
 				b.text, b.spell, b.left = fmt.Sprintf("%s: sealed until %d points", name, at), spellOf(p.a.engine, name), 60*4
 			}

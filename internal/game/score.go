@@ -60,9 +60,7 @@ func (g *Game) score() {
 		}
 		if w := g.watchOf(c.At); w != nil {
 			c.Lost(w, func(x, y, z int, was sim.Mat) {
-				if g.Meta.Mode != Free {
-					g.wreck(x, y, z)
-				}
+				g.wreck(x, y, z)
 				if p := int(g.Engine.Rules.Materials[was].Points); p > 0 {
 					h := g.heapAt(x, y)
 					h.x, h.y, h.z, h.n = h.x+x, h.y+y, h.z+z, h.n+1

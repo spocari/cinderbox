@@ -141,8 +141,9 @@ func (g *Game) wreck(x, y, z int) {
 }
 
 // progress sees what the last step has earned.
+// In free play that is nothing, but towns fall there, too.
 func (g *Game) progress() {
-	if g.Meta.Mode == Free {
+	if g.Engine.Quest == nil {
 		return
 	}
 	for i := range g.Meta.Sites {
@@ -154,6 +155,9 @@ func (g *Game) progress() {
 			s.Done = true
 			g.events = append(g.events, Event{Kind: Fell, Name: t.Name, X: float64(s.X), Y: float64(s.Y), Z: float64(t.High)})
 		}
+	}
+	if g.Meta.Mode == Free {
+		return
 	}
 	now := Known(g.Engine, g)
 	for i, has := range now {

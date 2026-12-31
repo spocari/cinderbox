@@ -121,7 +121,7 @@ free play. A spell it doesn't name is for free play alone, none may be in it twi
 | `points` | `[{ spell, at }, …]`: known once the world's points reach `at` |
 | `towers` | `[{ spell, at }, …]`: each tower destroyed gives the next, sealed until the points reach `at`, which must not go down along the list. The last is victory |
 | `flying` | the points from which players can fly (0) |
-| `tower`, `town` | the part, 0 to 1, that has to go of a tower for its spell, and of a town until it counts as destroyed |
+| `tower`, `town` | the part, 0 to 1, that has to go of a tower for its spell, and of a town until it counts as destroyed, which the wizard laughs at in free play too |
 
 ## game
 

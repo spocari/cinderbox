@@ -55,7 +55,8 @@ database.
 | Scroll the kept worlds in the menu | wheel, up and down arrows, or drag the scrollbar |
 
 Destroying buildings gives points. They float up in gold where they were made;
-the world's total is in the upper right corner.
+the world's total is in the upper right corner. The wizard cackles when a town
+is destroyed, and laughs like a maniac when a wizard's tower is.
 
 ## Two ways to play
 

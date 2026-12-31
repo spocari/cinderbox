@@ -212,3 +212,31 @@ func TestFireballsFellTowers(t *testing.T) {
 	}
 	t.Fatalf("it stands after a minute: %v", g.Meta.Sites)
 }
+
+// In free play a town falls, too, once, and nothing is earned by it.
+func TestTownsFallInFreePlay(t *testing.T) {
+	g := open(t, store.Memory{}, "Meadows")
+	for _, tower := range []bool{false, true} {
+		s := g.gen.Nearest(0, 0, func(s *gen.Site) bool { return s.Holds == tower })
+		g.Meta.Sites = append(g.Meta.Sites, Site{X: s.X, Y: s.Y, Lost: need(g.Engine.Quest, s) - 1})
+		site := &g.Meta.Sites[len(g.Meta.Sites)-1]
+		for i, want := range []int{0, 1, 0} {
+			if i == 1 {
+				site.Lost++
+			}
+			g.Step(nil)
+			n := 0
+			for _, e := range g.events {
+				switch e.Kind {
+				case Fell:
+					n++
+				case Learn, Win, Soar:
+					t.Errorf("%s was earned", e.Name)
+				}
+			}
+			if n != want {
+				t.Errorf("%s, step %d: fell %d times", s.Name, i, n)
+			}
+		}
+	}
+}
