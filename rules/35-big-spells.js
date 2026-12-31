@@ -11,7 +11,7 @@ const ground = (p) => ({ ...p, z: Math.max(1, game.top(p.x, p.y)) });
 const still = { x: 0, y: 0, z: 0 };
 
 // Solids come loose where the ground is shaken.
-const loosen = { stone: "gravel", soil: "loose soil", grass: "loose soil", beach: "sand", planks: "splinters", wood: "splinters", brick: "gravel" };
+const loosen = { stone: "gravel", soil: "loose soil", grass: "loose soil", beach: "sand", dune: "sand", sandstone: "sand", "forest floor": "loose soil", planks: "splinters", wood: "splinters", brick: "gravel" };
 
 // dump drops balls of a material from the sky.
 const dump = (what, r, times, sound) => ({ to }) => {
@@ -174,7 +174,7 @@ spell({
 	icon: ["..kkkkkkkk..", ".kkkkkkkkkk.", "kkkkkkkkkkkk", ".kkkkkkkkkk.", "..o...y...o.", ".r..o...r...", "...r..o...y.", ".y...r...o..", "o.r....y....", "oo..r.oo..r.", "yoo.ooyo.oo.", "ryyoryyyoyyr"],
 	cast: weather("embers", 55, 45, 14, (to, i) => {
 		if (i % 40 === 0) game.sound("fireball", to, 0.8);
-		if (i % 5 === 0) game.change(ground(near(to, 50)), 6, { leaves: "fire", planks: "burning wood", wood: "burning wood" }, 0.12);
+		if (i % 5 === 0) game.change(ground(near(to, 50)), 6, { leaves: "fire", needles: "fire", planks: "burning wood", wood: "burning wood" }, 0.12);
 	}),
 });
 
@@ -202,7 +202,7 @@ spell({
 			}
 			if (n % 3 === 0) for (let i = -30; i <= 30; i += 12) {
 				const p = { x: x - d.y * i, y: y + d.x * i, z: high - 4 };
-				game.change(p, 6, { leaves: "leaf litter", planks: "splinters", wood: "splinters", grass: "loose soil" }, 0.12);
+				game.change(p, 6, { leaves: "leaf litter", needles: "leaf litter", planks: "splinters", wood: "splinters", grass: "loose soil" }, 0.12);
 				game.push(p, 9, 30);
 			}
 			if (n % 45 === 20) game.sound("wave", { x, y, z: high });

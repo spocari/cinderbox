@@ -84,6 +84,60 @@ const veins = [
 // The kinds are in 50-towns.js.
 const towns = { every: 380, chance: 0.95, skirt: 26, kinds: ["outpost", "small village", "bustling village", "city", "wizard's tower"] };
 
+// Its regions take turns by chance. What stands in them is in 55-regions.js.
+// A thing or a town with `in` is only in those.
+world({
+	name: "Wildlands", hint: "Meadows, pine forests, mountains and deserts with lost temples",
+	sea: { height: 17, material: "water", beach: 1 },
+	regions: {
+		apart: 620, blend: 100,
+		kinds: [
+			{
+				name: "meadows", base: 22, shore: "beach",
+				hills: [{ scale: 170, amount: 9 }, { scale: 60, amount: 4 }, { scale: 18, amount: 1.4 }],
+				layers: [["grass", 1], ["soil", 3], ["stone"]],
+			},
+			{
+				name: "pine forest", base: 24, shore: "beach",
+				hills: [{ scale: 130, amount: 7 }, { scale: 45, amount: 4 }, { scale: 15, amount: 1.5 }],
+				layers: [["forest floor", 1], ["soil", 4], ["stone"]],
+			},
+			{
+				name: "mountains", base: 29, shore: "stone",
+				hills: [{ scale: 150, amount: 19, ridge: true }, { scale: 55, amount: 8, ridge: true }, { scale: 16, amount: 1.8 }],
+				layers: [["grass", 1], ["soil", 1], ["stone"]],
+				peaks: [{ height: 33, material: "stone" }, { height: 43, material: "snowpack" }],
+			},
+			{
+				// Its few lakes lie low, with palms around them.
+				name: "desert", base: 24, shore: "beach",
+				hills: [{ scale: 210, amount: 7 }, { scale: 48, amount: 3.5, ridge: true }],
+				layers: [["dune", 5], ["sandstone", 9], ["stone"]],
+			},
+		],
+	},
+	caves: { wide: 0.08, apart: 28, material: "lava", upTo: 4 },
+	veins,
+	towns: { ...towns, kinds: [...towns.kinds, "lumber camp", "lost temple", "desert town"] },
+	things: [
+		{ thing: "oak", every: 13, chance: 0.6, on: ["grass"], patch: 90, in: ["meadows"] },
+		{ thing: "bush", every: 17, chance: 0.4, on: ["grass", "forest floor"], in: ["meadows", "pine forest"] },
+		{ thing: "boulder", every: 40, chance: 0.35, on: ["grass", "beach", "forest floor"] },
+		{ thing: "great pine", every: 15, chance: 0.75, on: ["forest floor"] },
+		{ thing: "fir", every: 9, chance: 0.6, on: ["forest floor"], patch: 60 },
+		{ thing: "fir", every: 12, chance: 0.5, on: ["grass"], patch: 60, in: ["mountains"] },
+		{ thing: "fallen trunk", every: 34, chance: 0.5, on: ["forest floor"] },
+		{ thing: "crag", every: 34, chance: 0.55, on: ["stone", "snowpack"], in: ["mountains"] },
+		{ thing: "cairn", every: 60, chance: 0.5, on: ["stone", "snowpack"], in: ["mountains"] },
+		{ thing: "cactus", every: 22, chance: 0.5, on: ["dune"], patch: 100 },
+		{ thing: "palm", every: 8, chance: 0.6, on: ["beach"], in: ["desert"] },
+		{ thing: "desert rock", every: 52, chance: 0.5, on: ["dune"] },
+		{ thing: "broken columns", every: 95, chance: 0.6, on: ["dune"] },
+		{ thing: "cabin", every: 90, chance: 0.6, on: ["grass", "forest floor"], in: ["meadows", "pine forest"] },
+		{ thing: "tower", every: 150, chance: 0.6, on: ["grass", "stone"], in: ["meadows", "mountains"] },
+	],
+});
+
 world({
 	name: "Meadows", hint: "Hills, lakes and woods, villages and cities",
 	base: 22, hills: [{ scale: 170, amount: 11 }, { scale: 60, amount: 5 }, { scale: 18, amount: 1.4 }],

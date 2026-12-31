@@ -174,8 +174,10 @@ type jsWorld struct {
 		Chance float64  `json:"chance"`
 		On     []string `json:"on"`
 		Patch  float64  `json:"patch"`
+		In     []string `json:"in"`
 	} `json:"things"`
-	Towns *struct {
+	Regions *jsRegions `json:"regions"`
+	Towns   *struct {
 		Every  int      `json:"every"`
 		Chance float64  `json:"chance"`
 		Skirt  int      `json:"skirt"`
@@ -345,20 +347,15 @@ func (e *Engine) world(in *jsWorld, r *jsRules, stamps map[string][]gen.Stamp) (
 		}
 		return m
 	}
-	for _, h := range in.Hills {
-		if !(h.Scale >= 1) {
-			return out, errors.New("hills need a scale of 1 or more")
-		}
+	if err := checkHills(in.Hills); err != nil {
+		return out, err
 	}
-	for _, l := range in.Layers {
-		name, _ := l[0].(string)
-		thick, ok := l[1].(float64)
-		if !ok {
-			thick = sim.Height
+	s.Layers = layers(in.Layers, mat)
+	if in.Regions != nil {
+		if err := regions(s, in, mat); err != nil {
+			return out, err
 		}
-		s.Layers = append(s.Layers, gen.Layer{Mat: mat(name), Thick: int(thick)})
-	}
-	if len(s.Layers) == 0 {
+	} else if len(s.Layers) == 0 {
 		return out, errors.New("it has no layers")
 	}
 	if q := in.Sea; q != nil {
@@ -386,6 +383,10 @@ func (e *Engine) world(in *jsWorld, r *jsRules, stamps map[string][]gen.Stamp) (
 				x.Sink, x.Soft = d.Sink, d.Soft
 			}
 		}
+		var err error
+		if x.In, err = regionsIn(s, t.In); err != nil {
+			return out, fmt.Errorf("%s: %w", t.Thing, err)
+		}
 		for _, n := range t.On {
 			x.On[mat(n)] = true
 		}
@@ -397,6 +398,27 @@ func (e *Engine) world(in *jsWorld, r *jsRules, stamps map[string][]gen.Stamp) (
 		}
 	}
 	return out, bad
+}
+
+func checkHills(l []gen.Hills) error {
+	for _, h := range l {
+		if !(h.Scale >= 1) {
+			return errors.New("hills need a scale of 1 or more")
+		}
+	}
+	return nil
+}
+
+func layers(in [][2]any, mat func(string) sim.Mat) (out []gen.Layer) {
+	for _, l := range in {
+		name, _ := l[0].(string)
+		thick, ok := l[1].(float64)
+		if !ok {
+			thick = sim.Height
+		}
+		out = append(out, gen.Layer{Mat: mat(name), Thick: int(thick)})
+	}
+	return out
 }
 
 // Color reads #rrggbb.

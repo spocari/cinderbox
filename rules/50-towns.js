@@ -345,7 +345,7 @@ town("outpost", {
 });
 
 town("small village", {
-	share: 4, radius: 80, ways: 2, gap: 9,
+	share: 4, radius: 80, ways: 2, gap: 9, in: ["meadows", "pine forest", "mountains"],
 	street: { material: "path", wide: 5, wander: 5 },
 	square: { half: 11, material: "path", thing: "well" },
 	houses: [
@@ -360,7 +360,7 @@ town("small village", {
 });
 
 town("bustling village", {
-	share: 3, radius: 112, ways: 2, gap: 4,
+	share: 3, radius: 112, ways: 2, gap: 4, in: ["meadows"],
 	street: { material: "cobble", wide: 7, wander: 4 },
 	lanes: { material: "path", wide: 5, wander: 5, apart: 58 },
 	square: { half: 31, material: "cobble", thing: "well" },
@@ -381,7 +381,7 @@ town("bustling village", {
 });
 
 town("city", {
-	share: 2, radius: 146, ways: 2, gap: 1,
+	share: 2, radius: 146, ways: 2, gap: 1, in: ["meadows"],
 	street: { material: "cobble", wide: 9 },
 	lanes: { material: "cobble", wide: 5, apart: 58 },
 	square: { half: 34, material: "cobble", thing: "fountain" },

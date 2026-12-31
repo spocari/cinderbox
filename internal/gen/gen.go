@@ -55,9 +55,11 @@ type Things struct {
 	Sink   int     // voxels below the ground its lowest layer is
 	Soft   bool    // fills only air
 	Patch  float64 // voxels between patches where they are frequent; 0: everywhere the same
+	In     In      // the regions they are in
 }
 
-// Spec is what the land of a world is like.
+// Spec is what the land of a world is like. One with Regions takes Base, Hills,
+// Layers, Shore and Peak from them.
 type Spec struct {
 	Base   float64
 	Hills  []Hills
@@ -75,6 +77,8 @@ type Spec struct {
 	Veins  []Vein
 	Things []Things
 	Towns  Towns
+
+	Regions Regions
 }
 
 // MaxStamp is how wide a stamp can be: it may reach into the next chunk, not
@@ -118,8 +122,19 @@ func Noise(seed uint32, x, y, z float64) float64 {
 
 // Top is the height of the land in a column: its highest voxel, without
 // water, caves and things.
-func (g *World) Top(x, y int) int {
-	h := g.raw(x, y)
+func (g *World) Top(x, y int) int { return g.level(x, y, g.raw(x, y)) }
+
+// land is Top, and the region whose ground is there.
+func (g *World) land(x, y int) (top, region int) {
+	if len(g.Spec.Regions.Kinds) == 0 {
+		return g.Top(x, y), 0
+	}
+	n := g.around(x, y)
+	return g.level(x, y, g.height(x, y, &n)), n.region
+}
+
+// level makes room for towns in land that would be so high.
+func (g *World) level(x, y int, h float64) int {
 	if s := g.TownAt(x, y); s != nil {
 		d := off(x-s.X, y-s.Y) - (s.Radius+moat)*inTown
 		if d <= 0 {
@@ -134,10 +149,17 @@ func (g *World) Top(x, y int) int {
 
 // raw is the height the land would have without towns.
 func (g *World) raw(x, y int) float64 {
-	h := g.Spec.Base
-	for i := range g.Spec.Hills {
-		l := &g.Spec.Hills[i]
-		n := Noise(g.Seed+uint32(i)*101, float64(x)/l.Scale, float64(y)/l.Scale, 0)
+	if len(g.Spec.Regions.Kinds) > 0 {
+		n := g.around(x, y)
+		return g.height(x, y, &n)
+	}
+	return g.hills(g.Seed, g.Spec.Base, g.Spec.Hills, x, y)
+}
+
+func (g *World) hills(seed uint32, h float64, hills []Hills, x, y int) float64 {
+	for i := range hills {
+		l := &hills[i]
+		n := Noise(seed+uint32(i)*101, float64(x)/l.Scale, float64(y)/l.Scale, 0)
 		if l.Ridge {
 			n = 1 - float64(2*math.Abs(n))
 		}
@@ -161,22 +183,29 @@ func (g *World) Start() (x, y int) {
 	return 0, 0
 }
 
-// ground is the material of the land at a depth below its top.
-func (g *World) ground(top, depth int) sim.Mat {
+// ground is the material of the land in a column at a depth below its top.
+func (g *World) ground(x, y, top, region, depth int) sim.Mat {
 	s := g.Spec
+	if len(s.Regions.Kinds) > 0 {
+		return g.soil(&s.Regions.Kinds[region], x, y, top, depth)
+	}
 	if s.Shore != sim.Air && top <= s.Sea+s.Beach && depth < 4 {
 		return s.Shore
 	}
 	if s.Peak != sim.Air && top >= s.PeakAt && depth < 2 {
 		return s.Peak
 	}
-	for _, l := range s.Layers {
-		if depth < l.Thick {
-			return l.Mat
+	return layer(s.Layers, depth)
+}
+
+func layer(l []Layer, depth int) sim.Mat {
+	for i := range l {
+		if depth < l[i].Thick {
+			return l[i].Mat
 		}
-		depth -= l.Thick
+		depth -= l[i].Thick
 	}
-	return s.Layers[len(s.Layers)-1].Mat
+	return l[len(l)-1].Mat
 }
 
 // How much lower than wide caves and veins are.
@@ -217,12 +246,12 @@ func (g *World) Generate(at sim.At, out *[sim.ChunkVoxels]sim.Mat) {
 	high := 0
 	for y := range n {
 		for x := range n {
-			t := g.Top(bx+x, by+y)
+			t, region := g.land(bx+x, by+y)
 			tops[y*n+x] = t
 			high = max(high, t)
 			out[sim.Index(x, y, 0)] = sim.Bedrock
 			for z := 1; z <= t; z++ {
-				out[sim.Index(x, y, z)] = g.ground(t, t-z)
+				out[sim.Index(x, y, z)] = g.ground(bx+x, by+y, t, region, t-z)
 			}
 			for z := t + 1; z <= s.Sea; z++ {
 				out[sim.Index(x, y, z)] = s.Water
@@ -397,8 +426,8 @@ func (g *World) anchor(k, gx, gy int) (x, y int, ok bool) {
 	if s := g.TownAt(x, y); s != nil && !s.clear(x, y, t.wide()) {
 		return 0, 0, false
 	}
-	top := g.Top(x, y)
-	if top <= g.Spec.Sea || !t.On[g.ground(top, 0)] {
+	top, region := g.land(x, y)
+	if top <= g.Spec.Sea || !t.In.Has(region) || !t.On[g.ground(x, y, top, region, 0)] {
 		return 0, 0, false
 	}
 	if !t.Soft { // what is built wants level, dry ground

@@ -363,7 +363,11 @@ func TestPointsFloatUp(t *testing.T) {
 	a := app(t, "Proving ground")
 	p := a.play
 	w := p.scene.World()
-	g := gen.World{Spec: &a.engine.Worlds[2].Spec, Seed: game.LandSeed(7)}
+	spec, err := game.SpecOf(a.engine, "Proving ground")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gen.World{Spec: spec, Seed: game.LandSeed(7)}
 	for _, c := range w.Chunks() {
 		for i, b := range g.Built(c.At) {
 			for k := range 64 {

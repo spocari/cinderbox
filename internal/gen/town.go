@@ -27,6 +27,7 @@ type Town struct {
 	Name   string
 	Holds  bool    // what stands in its middle is what counts of it: see Site.Counts
 	Share  float64 // how frequent it is beside the other kinds
+	In     In      // the regions it is in
 	Radius int
 	Ways   int // roads through the middle and out: 1 or 2
 	Gap    int // most free space between two houses
@@ -251,12 +252,23 @@ func (g *World) found(gx, gy int) *Site {
 	if float64(h(0)>>8)/(1<<24) >= t.Chance {
 		return nil
 	}
+	// The kinds that are to be had where most of the square is.
+	region := g.RegionAt(gx*t.Every+t.Every/2, gy*t.Every+t.Every/2)
 	sum := 0.0
+	var kind *Town
 	for i := range t.Kinds {
-		sum += t.Kinds[i].Share
+		if t.Kinds[i].In.Has(region) {
+			sum += t.Kinds[i].Share
+			kind = &t.Kinds[i]
+		}
 	}
-	kind := &t.Kinds[len(t.Kinds)-1]
+	if kind == nil {
+		return nil
+	}
 	for i, at := 0, float64(float64(h(1)>>8)/(1<<24)*sum); i < len(t.Kinds); i++ {
+		if !t.Kinds[i].In.Has(region) {
+			continue
+		}
 		if at -= t.Kinds[i].Share; at < 0 {
 			kind = &t.Kinds[i]
 			break
@@ -273,6 +285,9 @@ func (g *World) found(gx, gy int) *Site {
 		s.Y = gy*t.Every + s.reach + int(h(4+2*try)%uint32(room))
 		if off(s.X, s.Y) <= s.reach*inTown {
 			continue // players begin there
+		}
+		if !kind.In.Has(g.RegionAt(s.X, s.Y)) {
+			continue
 		}
 		wet, high, n := 0, 0, 0
 		lowest, highest := sim.Height, 0

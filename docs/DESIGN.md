@@ -18,11 +18,28 @@
 | | |
 |---|---|
 | `internal/sim` | chunks, the automaton, blasts, debris, rigid pieces, deltas |
-| `internal/gen` | land and towns from a seed |
+| `internal/gen` | land, regions and towns from a seed |
 | `internal/store` | regions of deltas, as files |
 | `internal/script` | rules, spells and things from JavaScript (ekuma) |
 | `internal/game` | the authority: players, shots, streaming; and what to send others |
 | `internal/view` | screen (ebistack, ui), sound (tracker), keys |
+
+## Regions
+
+`internal/gen/region.go`; the Wildlands have them (`rules/40-worlds.js`), and what
+stands in them is in `rules/55-regions.js`.
+
+- A region has its own height, hills, layers, shore and peaks. Sea, caves and veins
+  are the world's.
+- The world is cut into squares with one point in each, of a region by chance. A
+  column belongs to the nearest point, seen through noise so that borders wind.
+- Near a border the heights of both sides are mixed, by how much further the other
+  point is. The ground is of one side only, with a ragged edge.
+- Only the nine points around are looked at, so heights can be mixed over at most
+  0.18 of the distance between points. `TestRegionsHaveNoSeams` checks it.
+- Things and towns can be kept to some regions. A town's kind is picked among those
+  of the region in the middle of its square, and its own middle has to be in one.
+- A world without regions is made exactly as before there were any.
 
 ## Towns
 
@@ -226,6 +243,9 @@ plan of a city takes 2 ms, once, 5 ms in WebAssembly, 10 ms at worst. Reading
 the rules takes 50 ms with all the houses, 240 ms in WebAssembly. Five seconds
 of fireballs in a city: 0.8 ms a step, 11 ms at worst.
 
+A chunk of the Wildlands takes 1.7 ms on it, as long as one of the Highlands; of
+Meadows 1.1 ms.
+
 Counting points on it takes 3 µs a step while a nuke goes off in a city, 1 ms at
 worst. A fireball at a house gives about 10 points, a nuke 900 in a small
 village and 2300 in a city, and the black hole somewhat more in a city. That one
@@ -242,14 +262,18 @@ Ebitengine; since then a city was looked at in a real window on Windows.
 - Chunk 32 × 32 × 64, region 16 × 16, 6 chunks of view. The first two make kept
   worlds unreadable when changed (`internal/sim/world.go`); the last is
   `-radius`.
-- Forty-eight materials, their numbers and reactions (`rules/`).
+- Fifty-four materials, their numbers and reactions (`rules/`).
 - Fourteen spells: fireball, water, dig, bomb, frost, lava, acid, sand, oil,
   TNT, wall, vine, rain, meteors. Fourteen great ones: nuke, airstrike, cluster
   bomb, asteroid, volcano, earthquake, firestorm, lake, tidal wave, storm,
   blizzard, lava flood, acid rain, dune. And the black hole.
 - What gives which spell, and when; flying at 7000 points.
-- Three worlds: Meadows, Highlands, Proving ground. The first two have towns.
-- Four towns: outpost, small village, bustling village, city. Nobody lives there.
+- Four worlds: Wildlands, Meadows, Highlands, Proving ground. All but the last have
+  towns.
+- Four regions of the Wildlands: meadows, pine forest, mountains, desert; about as
+  much of each, some 600 voxels from one to the next.
+- Seven towns: outpost, small village, bustling village, city, and in the Wildlands
+  lumber camp, desert town and lost temple. Nobody lives there.
   Nor in the wizard's towers.
 - What destroying buildings is worth.
 - Nobody gets hurt. Blasts only throw the player.

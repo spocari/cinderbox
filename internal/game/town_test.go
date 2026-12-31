@@ -46,7 +46,7 @@ func TestHousesAreOpen(t *testing.T) {
 	p := g.players[0]
 	g.stream(1 << 30)
 	top := g.gen.Top(0, 0)
-	spec, err := SpecOf(g.Engine, "Meadows")
+	spec, err := SpecOf(g.Engine, "Wildlands") // it has every town there is
 	if err != nil {
 		t.Fatal(err)
 	}

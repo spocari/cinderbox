@@ -71,6 +71,14 @@ The menu's `Mode` is for new worlds; a world keeps the one it was made with.
 
 `-world Meadows -mode free` starts one at once; without `-mode` it is destruction.
 
+## Worlds
+
+- **Wildlands**: meadows, pine forests, mountains and deserts, wherever chance puts
+  them. Lumber camps are in the forests, towns of clay and lost temples in the
+  deserts.
+- **Meadows** and **Highlands**: the same kind of land everywhere, with towns.
+- **Proving ground**: flat, for trying things out.
+
 ## Change it
 
 Materials, reactions, spells, trees, buildings and worlds are JavaScript in

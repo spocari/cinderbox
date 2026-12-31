@@ -64,6 +64,51 @@ func TestGeneratedLandIsStill(t *testing.T) {
 	}
 }
 
+// Each region lies still, too, wherever it is.
+func TestRegionsAreStill(t *testing.T) {
+	e := load(t)
+	for i := range e.Worlds {
+		spec := &e.Worlds[i].Spec
+		for r := range spec.Regions.Kinds {
+			t.Run(spec.Regions.Kinds[r].Name, func(t *testing.T) {
+				t.Parallel()
+				for seed := uint32(1); seed <= 3; seed++ {
+					g := &gen.World{Spec: spec, Seed: seed}
+					at, ok := sim.At{}, false
+					for k := 0; k < 100*100 && !ok; k++ {
+						x, y := (k%100-50)*64, (k/100-50)*64
+						ok = true
+						for _, d := range [][2]int{{0, 0}, {100, 0}, {-100, 0}, {0, 100}, {0, -100}} {
+							ok = ok && g.RegionAt(x+d[0], y+d[1]) == r
+						}
+						at = sim.ChunkOf(x, y)
+					}
+					if !ok {
+						t.Fatalf("seed %d has none", seed)
+					}
+					w := sim.New(e.Rules, g, uint64(seed))
+					w.RandomTicks = 0
+					for y := -5; y <= 5; y++ {
+						for x := -5; x <= 5; x++ {
+							w.Load(sim.At{X: at.X + x, Y: at.Y + y}, nil)
+						}
+					}
+					steps, n := 0, 0
+					for ; steps < 200 && !w.Asleep(); steps++ {
+						w.Step()
+					}
+					for _, c := range w.Chunks() {
+						n += len(c.Delta())
+					}
+					if n > 10 || steps == 200 || w.Bodies() > 0 {
+						t.Errorf("seed %d, chunk %v: %d voxels moved, asleep after %d steps", seed, at, n, steps)
+					}
+				}
+			})
+		}
+	}
+}
+
 // Every kind of town comes up, and none of it moves by itself.
 func TestTownsAreStill(t *testing.T) {
 	e := load(t)
@@ -185,6 +230,8 @@ func TestMistakesAreNamed(t *testing.T) {
 		`spell({name: "x"})`:                    "cast",
 		`world({name: "w", layers: [["mud"]]})`: "mud",
 		`let x = ;`:                             "1.js",
+		`material("a", {kind: "powder", colors: ["#123456"]}); thing("t", {build() {}});
+world({name: "w", regions: {apart: 300, blend: 40, kinds: [{name: "r", layers: [["a"]]}]}, things: [{thing: "t", every: 9, on: ["a"], in: ["q"]}]})`: `"q"`,
 		`spell({name: "s", cast() {}}); quest({start: ["s"], towers: [{spell: "t"}], tower: 1, town: 1})`: `"t"`,
 		`spell({name: "s", cast() {}}); quest({start: ["s"], towers: [{spell: "s"}], tower: 1, town: 1})`: "twice",
 		`material("a", {kind: "powder", colors: ["#123456"]});

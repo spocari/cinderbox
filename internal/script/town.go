@@ -31,6 +31,7 @@ type jsTown struct {
 	Name   string    `json:"name"`
 	Share  float64   `json:"share"`
 	Holds  bool      `json:"holds"`
+	In     []string  `json:"in"`
 	Radius int       `json:"radius"`
 	Ways   int       `json:"ways"`
 	Gap    int       `json:"gap"`
@@ -76,6 +77,9 @@ func (e *Engine) towns(s *gen.Spec, in *jsWorld, r *jsRules, stamps map[string][
 		}
 		k, err := e.town(t, r, stamps)
 		if err != nil {
+			return fmt.Errorf("town %s: %w", name, err)
+		}
+		if k.In, err = regionsIn(s, t.In); err != nil {
 			return fmt.Errorf("town %s: %w", name, err)
 		}
 		if w := k.Wall.Tower; w != nil && w.Stamps[0].W > q.Skirt {

@@ -70,7 +70,15 @@ A world has `name`, `hint`, `base` (height), `hills` (`scale`, `amount`,
 `ridge`), `layers` from the top, `sea` (`height`, `material`, `shore`,
 `beach`), `peaks` (`height`, `material`), `caves` (`wide`, `apart`, `material`
 up to height `upTo`), `veins` (`material`, `scale`, `above`, `from`, `to`) and
-`things` (`thing`, `every`, `chance`, `on`, `patch`) and `towns`.
+`things` (`thing`, `every`, `chance`, `on`, `patch`, `in`), `towns` and `regions`.
+
+`regions: { apart, blend, kinds }` gives a world stretches of different land, some
+`apart` voxels from one to the next (64 or more); heights go over into each other
+within `blend`, at most 0.18 of that. Each of `kinds`, up to 32, has a `name`, a
+`share` (1) and its own `base`, `hills`, `layers`, `shore` and `peaks`, which the
+world then must not have. `peaks` is a list here, upwards: `[{ height, material },
+…]`. A thing or a town with `in: ["desert"]` is only in those regions; in a world
+without any, a town's `in` means nothing.
 
 `towns: { every, chance, skirt, kinds }`: the world is cut into squares `every`
 voxels wide, each with one town at most; `skirt` is how far a town's level
@@ -89,6 +97,7 @@ A kind of town, for the `kinds` of a world's `towns`. See `50-towns.js`.
 | Word | |
 |---|---|
 | `share` | how frequent it is beside the other kinds |
+| `in` | names of the regions it is in; without it, all |
 | `radius` | from the middle to the edge, in voxels |
 | `ways` | roads through the middle: 1 or 2 |
 | `gap` | most free voxels between two houses |

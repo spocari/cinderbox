@@ -214,3 +214,31 @@ material("nothing", {
 material("event horizon", {
 	kind: "gas", density: 254, move: 0, glow: 0.12, decay: 0.25, colors: ["#ff9a3c", "#ffd08a", "#b46cff", "#8a48ff"],
 });
+
+// ---- Forest, mountains and desert (55-regions.js) ----
+
+material("forest floor", {
+	kind: "solid", hardness: 0.8, reach: 3, breaks: "loose soil", tags: ["burns", "dissolves"],
+	colors: ["#5d5a34", "#6b5a38", "#4f5a30", "#64512f"], ash: "soil", tinder: 0.03,
+});
+material("needles", {
+	kind: "solid", hardness: 0.2, reach: 18, grip: 0.2, breaks: "leaf litter", tags: ["burns", "dissolves"],
+	colors: ["#1f5238", "#265c3e", "#1a4731", "#2f6a48"], ash: "fire", tinder: 0.12,
+});
+// The desert's ground: sand that has settled, so that dunes lie still.
+material("dune", {
+	kind: "solid", hardness: 0.5, reach: 2, breaks: "sand", tags: ["dissolves"],
+	colors: ["#e2b872", "#dab068", "#e8c07c", "#d6a860"],
+});
+material("sandstone", {
+	kind: "solid", points: 0.04, hardness: 1.8, reach: 16, grip: 4, breaks: "sand", tags: ["dissolves"],
+	colors: ["#c89a5c", "#be9054", "#d2a566", "#b8884c"],
+});
+material("cactus", {
+	kind: "solid", hardness: 0.4, reach: 12, grip: 3, breaks: "leaf litter", tags: ["dissolves"],
+	colors: ["#4c8a4a", "#437d43", "#579655"],
+});
+material("gold", {
+	kind: "solid", points: 0.8, hardness: 1.4, reach: 12, grip: 6, breaks: "gravel", glow: 0.25,
+	colors: ["#f4c430", "#e8b420", "#ffd75a"],
+});
