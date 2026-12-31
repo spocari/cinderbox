@@ -1,0 +1,165 @@
+//kage:unit pixels
+
+package main
+
+// The land as the player sees it. For each pixel a ray goes from voxel to
+// voxel, or over 8 of them at once where there is only air. The result's alpha
+// is the square root of how far away what is seen is, as a part of Far;
+// eyethings.kage goes by it.
+//
+// Image 0 has a byte for each voxel, a number in the palette; 0 is air. A
+// chunk is 128 x 128 pixels: 4 x 4 tiles of 32 x 32, each with four layers in
+// its four channels. Image 1 says in the same way which blocks of 8 x 8 x 8
+// have something in them. Image 2 is the palette: colours, and under them how
+// much each glows and how dense it is inside.
+
+var Eye vec3 // x and y from 0 to 512, the width of what is in image 0
+var Ahead vec3
+var Right vec3
+var Up vec3
+var Far float
+var Lights [16]vec4 // places from the eye, and how far they shine
+var Tints [16]vec4
+
+const high = 64.0
+
+func channel(v vec4, k float) float {
+	if k < 0.5 {
+		return v.r
+	}
+	if k < 1.5 {
+		return v.g
+	}
+	if k < 2.5 {
+		return v.b
+	}
+	return v.a
+}
+
+// look gives what is in a voxel, and the size and corner of the box around it
+// that is all the same.
+func look(cell vec3) (float, float, vec3) {
+	c := mod(cell.xy, 512)
+	chunk := floor(c / 32)
+	in := c - chunk*32
+	bz := floor(cell.z / 8)
+	half := floor(bz / 4)
+	some := channel(imageSrc1UnsafeAt(vec2(chunk.x*8+half*4, chunk.y*4)+floor(in/8)+imageSrc1Origin()+0.5), bz-half*4)
+	if some == 0 {
+		return 0, 8, floor(cell/8) * 8
+	}
+	g := floor(cell.z / 4)
+	row := floor(g / 4)
+	v := imageSrc0UnsafeAt(chunk*128 + vec2(g-row*4, row)*32 + in + imageSrc0Origin() + 0.5)
+	return floor(channel(v, cell.z-g*4)*255 + 0.5), 1, cell
+}
+
+func paint(n, row float) vec4 {
+	return imageSrc2UnsafeAt(vec2(n, row) + imageSrc2Origin() + 0.5)
+}
+
+// leave gives where a ray leaves a box: how far along, the voxel after it, and
+// the side that one is entered by.
+func leave(from, dir, inv, ahead, lo vec3, size float) (float, vec3, vec3) {
+	next := (lo + ahead*size - from) * inv
+	out := min(next.x, min(next.y, next.z))
+	to := clamp(floor(from+dir*out), lo, lo+size-1)
+	if next.x <= next.y && next.x <= next.z {
+		to.x = lo.x + ahead.x*(size+1) - 1
+		return out, to, vec3(1-2*ahead.x, 0, 0)
+	}
+	if next.y <= next.z {
+		to.y = lo.y + ahead.y*(size+1) - 1
+		return out, to, vec3(0, 1-2*ahead.y, 0)
+	}
+	to.z = lo.z + ahead.z*(size+1) - 1
+	return out, to, vec3(0, 0, 1-2*ahead.z)
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	at := (dst.xy-imageDstOrigin())/imageDstSize()*2 - 1
+	dir := normalize(Ahead + Right*at.x - Up*at.y)
+	dir += (1 - step(vec3(0.00001), abs(dir))) * 0.00002 // nothing divides by 0
+	view := dir
+	inv := 1 / dir
+	ahead := step(vec3(0), dir)
+	sky := mix(vec3(0.74, 0.80, 0.86), vec3(0.36, 0.54, 0.78), clamp(dir.z*1.6, 0, 1))
+
+	t := 0.0
+	if Eye.z >= high { // from above, begin where the world does
+		if dir.z >= 0 {
+			return vec4(sky, 1)
+		}
+		t = (high - 0.001 - Eye.z) * inv.z
+	}
+	from, cell := Eye, floor(Eye+dir*t)
+	far := Far
+	side := vec3(0, 0, 1)
+	sum := vec3(0)
+	left := 1.0 // of the light, after what was seen through
+	last := 0.0
+
+	// What the ray ends at. From there it goes on to the sun, in the same loop:
+	// a loop of its own within this one took twice as long.
+	hit := vec4(0) // its colour, and how much it glows
+	face := side
+	depth := Far
+	sunny, seen := false, false
+	for i := 0; i < 320; i++ {
+		if t > far || cell.z < 0 || cell.z >= high || left < 0.03 {
+			break
+		}
+		n, size, lo := look(cell)
+		out, to, by := leave(from, dir, inv, ahead, lo, size)
+		if n > 0 {
+			col := paint(n, 0)
+			glow := paint(n, 1)
+			if seen {
+				if col.a > 0.99 {
+					sunny = false
+					break
+				}
+			} else if col.a > 0.99 {
+				seen = true
+				hit, face, depth = vec4(col.rgb, glow.r), side, t
+				if dot(side, vec3(-1, -1, 1)) < 0 { // turned away from the sun
+					break
+				}
+				sunny = true
+				from += dir*t + side*0.01
+				to, by = cell+side, side
+				dir = vec3(-0.6667, -0.3333, 0.6667) // as in the usual view
+				inv = 1 / dir
+				ahead = vec3(0, 0, 1)
+				far = min(96, 224-t)
+				out = 0
+			} else {
+				a := col.a
+				if n == last {
+					a = 1 - pow(1-glow.g, out-t)
+				} else if last > 0 {
+					a = glow.g
+				}
+				light := max(dot(abs(side), vec3(0.86, 0.78, 1)), glow.r)
+				sum += mix(col.rgb*light, sky, smoothstep(0.6, 1, t/Far)) * a * left
+				left *= 1 - a
+			}
+		}
+		last = n
+		t, cell, side = out, to, by
+	}
+	if !seen {
+		return vec4(sum+sky*left, 1)
+	}
+	light := vec3(1, 0.985, 0.955) * dot(abs(face), vec3(0.86, 0.78, 1))
+	if !sunny {
+		light = vec3(0.59, 0.625, 0.73) * (dot(abs(face), vec3(0.86, 0.78, 1)) + 0.08)
+	}
+	place := view * depth
+	for k := 0; k < 16; k++ {
+		near := max(0, 1-length(place-Lights[k].xyz)/max(Lights[k].w, 0.01))
+		light += Tints[k].rgb * near * near
+	}
+	seenAs := min(hit.rgb*max(light, vec3(hit.a)), 1)
+	return vec4(sum+mix(seenAs, sky, smoothstep(0.6, 1, depth/Far))*left, sqrt(depth/Far))
+}

@@ -202,6 +202,31 @@ What can't be seen isn't drawn: buried voxels, layers below the lowest ground
 in a chunk, chunks off screen. Shadows come from a low sun and the height of
 the ground. A cut height hides the layers above it.
 
+### Through the player's eyes
+
+`internal/view/eye.go`, `eyedraw.go` and the two `.kage` shaders. A sprite stack has no
+perspective, so this view is drawn another way. The voxels of 15 × 15 chunks go
+to a 2048 × 2048 texture, one byte each: a number in a palette of materials'
+colours. For each pixel a shader follows a ray from voxel to voxel; a small
+texture that says which blocks of 8 × 8 × 8 hold anything lets it leap over air.
+A chunk's place in the texture is its coordinates modulo 16, so walking on
+replaces only what came into range. What changes is sent again, 8 layers of a
+chunk at a time, for 4 ms an update, the nearest first.
+
+The view ends in haze after 192 voxels, as far as chunks are loaded. From what a
+ray meets, a second one goes to the sun, which stands where it does in the usual
+view. The 16 lights that matter most, of fires, shots and blasts, shine on the
+land around them, through walls.
+
+The land's picture keeps in its alpha how far away each pixel is. By that a second
+shader draws what moves over it: debris, falling pieces, shots and other players
+are cubes, each a rectangle in which a ray is tried against the cube, drawn from
+the farthest to the nearest. Glows are added the same way. Cubes cast no shadows,
+and show undimmed through water and smoke.
+
+Spells go to the voxel in the middle, found by the same walk through the voxels
+that finds what hides a player; without one, to a place 80 voxels ahead.
+
 ## Scripts
 
 ekuma reads the rules once; materials and reactions become tables for the
@@ -252,8 +277,16 @@ village and 2300 in a city, and the black hole somewhat more in a city. That one
 takes 6 ms a step in a city, 18 ms at worst. A wizard's tower takes some twenty
 seconds of fireballs.
 
-**Not measured or tried: a real browser, sound by ear, frame times on a real
-graphics card.** The drawing was first written against a software stand-in for
+The view through the player's eyes, on an RTX 2070 at 1280 × 720 (drawn at
+640 × 360), in a city: 0.65 ms a frame, 2.4 ms with 3000 voxels in flight from a
+nuke, nearly all of it on the processor. Sending all the land at first takes 35 to
+50 ms, spread over some updates; while a nuke goes off, 3 ms an update, 7 ms if
+all that changed at worst is sent at once. In Edge a frame takes 2 to 3.5 ms, 6 ms
+in a nuke. That falls to 12 frames a second for a second there, and to 8 to 15 for
+several seconds in the usual view. No weaker graphics card was tried.
+
+**Not measured or tried: playing in a real browser, sound by ear, frame times of
+the usual view on a real graphics card.** The drawing was first written against a software stand-in for
 Ebitengine; since then a city was looked at in a real window on Windows.
 
 ## Chosen without asking: change any of it

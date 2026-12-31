@@ -33,7 +33,7 @@ const hudMarkup = `
 	<div>Wheel, 1-0 or a click picks a spell, X the other row</div>
 	<div>Right drag turns and tilts the camera,</div>
 	<div>or Q E and R V; C puts it back</div>
-	<div>- = zoom, [ ] cut the view, Esc menu</div>
+	<div>- = zoom, [ ] cut, G first person, Esc menu</div>
 </div>`
 
 const hudCSS = style + `
@@ -151,6 +151,9 @@ func icon(s *script.Spell) *ebiten.Image {
 	return img
 }
 
+// helps reports whether the keys are shown. They are those of the usual view.
+func (h *hud) helps() bool { return h.help > 0 && !h.p.eyes() }
+
 // fill sets the texts.
 func (h *hud) fill() {
 	p := h.p
@@ -185,7 +188,7 @@ func (h *hud) fill() {
 		}
 	}
 	h.doc.ByID("points").Text = fmt.Sprintf("%d points", p.scene.Points())
-	h.doc.ByID("keys").SetClass("off", h.help <= 0)
+	h.doc.ByID("keys").SetClass("off", !h.helps())
 	st := h.doc.ByID("stats")
 	st.SetClass("off", !p.stats)
 	if p.stats && p.ticks%15 == 0 {
@@ -211,12 +214,11 @@ func (h *hud) fill() {
 	}
 }
 
-// update reports whether the cursor is on something of the HUD's.
-func (h *hud) update() bool {
-	if h.help > 0 {
+// update reports whether the cursor, at x and y, is on something of the HUD's.
+func (h *hud) update(x, y int) bool {
+	if h.helps() {
 		h.help--
 	}
-	x, y := ebiten.CursorPosition()
 	h.fill()
 	h.doc.Update(h.p.a.w, h.p.a.h, x, y)
 	e := h.doc.At(x, y)
@@ -236,7 +238,7 @@ func (h *hud) draw(dst *ebiten.Image) {
 	if !r.Empty() {
 		vector.FillRect(dst, float32(r.Min.X-6), float32(r.Min.Y-3), float32(r.Dx()+12), float32(r.Dy()+6), color.NRGBA{16, 20, 28, 170}, false)
 	}
-	if h.help > 0 {
+	if h.helps() {
 		k := h.doc.ByID("keys").Rect
 		vector.FillRect(dst, float32(k.Min.X-3), float32(k.Min.Y-2), float32(k.Dx()+6), float32(k.Dy()+3), color.NRGBA{16, 20, 28, 170}, false)
 	}
@@ -244,14 +246,18 @@ func (h *hud) draw(dst *ebiten.Image) {
 	h.doc.DrawTop(dst)
 }
 
-// drawGains writes points where they were made, the more the bigger.
-func (p *play) drawGains(dst *ebiten.Image) {
+// drawGains writes points where they were made, the more the bigger. where
+// gives the place on the screen, if it is in view.
+func (p *play) drawGains(dst *ebiten.Image, where func(x, y, z float64) (float64, float64, bool)) {
 	for _, g := range p.gains {
 		s, k := fmt.Sprintf("+%d", g.n), 2
 		if g.n >= 50 {
 			k = 3
 		}
-		sx, sy := p.cam.project(g.x, g.y, g.z)
+		sx, sy, ok := where(g.x, g.y, g.z)
+		if !ok {
+			continue
+		}
 		x := int(sx) - k*ui.TextWidth(s)/2
 		y := int(sy - 12 - 36*(1-(1-g.age)*(1-g.age))) // fast at first
 		a := uint8(255 * min(1, 3*(1-g.age)))

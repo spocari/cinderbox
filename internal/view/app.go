@@ -175,6 +175,10 @@ func (a *App) Update() error {
 		a.menu.update()
 		return nil
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) && a.play.eyes() {
+		a.play.peek(false)
+		return nil
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		a.play.save()
 		a.play = nil
@@ -195,6 +199,7 @@ func (a *App) reload() {
 	}
 	a.engine = e
 	if p := a.play; p != nil {
+		p.peek(false)
 		p.save()
 		n, err := newPlay(a, p.files, p.g.Meta.World, p.g.Meta.Mode, "")
 		if err != nil {
@@ -230,6 +235,7 @@ type play struct {
 
 	land    *terrain
 	hud     *hud
+	eye     *eye // the view through the player's eyes, once it was asked for
 	cam     camera
 	turn    float64 // where the camera's angle is going
 	tilt    float64 // and its pitch
@@ -325,13 +331,12 @@ func (p *play) save() {
 	}
 }
 
-func (p *play) update() {
-	p.ticks++
-	p.cam.set(p.a.w, p.a.h)
-	over := p.hud.update()
-	k := func(k ebiten.Key) bool { return ebiten.IsKeyPressed(k) }
-	hit := inpututil.IsKeyJustPressed
+// eyes reports whether the view is the one through the player's eyes.
+func (p *play) eyes() bool { return p.eye != nil && p.eye.on }
 
+// tip turns, tilts and zooms the camera.
+func (p *play) tip(mx, my int) {
+	k, hit := ebiten.IsKeyPressed, inpututil.IsKeyJustPressed
 	if k(ebiten.KeyQ) {
 		p.turn -= 0.03
 	}
@@ -346,7 +351,6 @@ func (p *play) update() {
 	}
 	// Dragging with the right or middle button takes the land along: sideways
 	// turns it, up and down tips it.
-	mx, my := ebiten.CursorPosition()
 	hold := ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle)
 	if hold && p.drag {
 		p.turn -= float64(mx-p.mx) * 0.012
@@ -369,6 +373,26 @@ func (p *play) update() {
 	p.cam.scale += (p.zoom - p.cam.scale) * 0.25
 	if math.Abs(p.zoom-p.cam.scale) < 0.02 {
 		p.cam.scale = p.zoom
+	}
+}
+
+func (p *play) update() {
+	p.ticks++
+	p.cam.set(p.a.w, p.a.h)
+	k := func(k ebiten.Key) bool { return ebiten.IsKeyPressed(k) }
+	hit := inpututil.IsKeyJustPressed
+
+	if hit(ebiten.KeyG) {
+		p.peek(!p.eyes())
+	}
+	mx, my := ebiten.CursorPosition()
+	over := false // the mouse is busy with something else than casting
+	if p.eyes() {
+		over = !p.steer()
+		p.hud.update(-1, -1) // there is no cursor
+	} else {
+		over = p.hud.update(mx, my)
+		p.tip(mx, my)
 	}
 	if can := game.CanFly(p.a.engine, p.scene); hit(ebiten.KeyF) && !can {
 		p.a.say(fmt.Sprintf("You can fly from %d points", p.a.engine.Quest.Flying))
@@ -463,7 +487,12 @@ func (p *play) update() {
 	p.cam.y += (at[1] - p.cam.y) * 0.15
 	p.cam.z += (at[2] + 4 - p.cam.z) * 0.08
 	p.cam.set(p.a.w, p.a.h)
-	p.aim, p.aimed = p.cam.pick(p.scene.World(), float64(mx), float64(my), p.land.cut)
+	if p.eyes() {
+		p.eye.z += (at[2] + eyeHigh - p.eye.z) * 0.35
+		p.aim, p.aimed = p.gaze()
+	} else {
+		p.aim, p.aimed = p.cam.pick(p.scene.World(), float64(mx), float64(my), p.land.cut)
+	}
 
 	keep := p.flash[:0]
 	for _, f := range p.flash {
@@ -492,7 +521,11 @@ func (p *play) update() {
 		p.saved = p.ticks
 		p.save()
 	}
-	p.look(4 * time.Millisecond)
+	if p.eyes() {
+		p.eye.send(p.scene.World(), p.land, at[0], at[1], 4*time.Millisecond)
+	} else {
+		p.look(4 * time.Millisecond)
+	}
 }
 
 func (p *play) events() {
@@ -559,6 +592,18 @@ var sky = color.RGBA{0x1b, 0x20, 0x2c, 255}
 
 func (p *play) draw(dst *ebiten.Image) {
 	t := time.Now()
+	if p.eyes() {
+		p.drawEye(dst)
+	} else {
+		p.drawLand(dst)
+	}
+	p.hud.draw(dst)
+	p.drawBanner(dst)
+	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1
+}
+
+// drawLand is the usual view, from above.
+func (p *play) drawLand(dst *ebiten.Image) {
 	dst.Fill(sky)
 	p.cam.set(p.a.w, p.a.h) // the window may have changed since the last Update
 	calm := p.cam
@@ -574,9 +619,9 @@ func (p *play) draw(dst *ebiten.Image) {
 	p.drawLight(dst)
 	p.drawOutlines(dst)
 	p.drawAim(dst)
-	p.drawGains(dst)
+	p.drawGains(dst, func(x, y, z float64) (float64, float64, bool) {
+		sx, sy := p.cam.project(x, y, z)
+		return sx, sy, true
+	})
 	p.cam = calm
-	p.hud.draw(dst)
-	p.drawBanner(dst)
-	p.drawMS += (float64(time.Since(t).Microseconds())/1000 - p.drawMS) * 0.1
 }

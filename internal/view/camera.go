@@ -92,7 +92,21 @@ func (c *camera) hides(x, y, z, near, high float64, what func(x, y, z int) bool)
 	d := [3]float64{c.sin * c.rise, c.cos * c.rise, c.squash}
 	from := near / max(c.rise, 0.3)
 	at := [3]float64{x + d[0]*from, y + d[1]*from, z + d[2]*from}
+	found := false
 	// Voxel by voxel, missing none, or thin roofs would hide nothing.
+	walk(at, d, func(x, y, z int, _ float64) bool {
+		if float64(z) >= high {
+			return true
+		}
+		found = what(x, y, z)
+		return found
+	})
+	return found
+}
+
+// walk goes along a line from voxel to voxel until stop says so. far is how
+// far along each is entered, in lengths of d.
+func walk(at, d [3]float64, stop func(x, y, z int, far float64) bool) {
 	var v, way [3]int
 	var next, each [3]float64 // how far to the next border, and between two
 	for i := range 3 {
@@ -104,10 +118,7 @@ func (c *camera) hides(x, y, z, near, high float64, what func(x, y, z int) bool)
 		each[i] = 1 / max(math.Abs(d[i]), 1e-9)
 		next[i] = room * each[i]
 	}
-	for float64(v[2]) < high {
-		if what(v[0], v[1], v[2]) {
-			return true
-		}
+	for far := 0.0; !stop(v[0], v[1], v[2], far); {
 		i := 0
 		if next[1] < next[i] {
 			i = 1
@@ -116,7 +127,7 @@ func (c *camera) hides(x, y, z, near, high float64, what func(x, y, z int) bool)
 			i = 2
 		}
 		v[i] += way[i]
+		far = next[i]
 		next[i] += each[i]
 	}
-	return false
 }

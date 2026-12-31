@@ -47,6 +47,7 @@ database.
 | The other row, great spells and small | X |
 | Turn and tilt the camera | drag with the right or middle button; or Q E and R V |
 | Put the camera back | C |
+| Look through the wizard's eyes, and back | G (Esc also goes back); there the mouse, or Q E R V, turns the head, and spells go to the cross |
 | Zoom | - = |
 | Cut the world open | [ ] or Page Down, Page Up |
 | Numbers | F3 |
@@ -57,6 +58,10 @@ database.
 Destroying buildings gives points. They float up in gold where they were made;
 the world's total is in the upper right corner. The wizard cackles when a town
 is destroyed, and laughs like a maniac when a wizard's tower is.
+
+The view through the wizard's eyes shows what you destroy at its true size.
+Everything works there as in the usual view, but for the zoom, the tilt and the
+cut; pick spells with the wheel, the digits and X.
 
 ## Two ways to play
 

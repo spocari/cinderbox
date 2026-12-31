@@ -199,10 +199,7 @@ func (p *play) drawThings(dst *ebiten.Image, z int) {
 		p.a.models.slab(dst, &p.cam, p.spriteOf(&ps[i]), x, y, foot, ps[i].Face, 1, layer)
 	}
 	for _, s := range p.scene.Shots() {
-		at := [3]float64{s.X, s.Y, s.Z}
-		if was, ok := p.was[s.ID]; ok {
-			at = p.between(was, at)
-		}
+		at := p.shotAt(&s)
 		size := s.Size / 4
 		if sp := p.a.models.sprites[s.Model+"/idle"]; sp != nil {
 			foot := at[2] - 4*size
@@ -249,10 +246,7 @@ func (p *play) drawLight(dst *ebiten.Image) {
 		if o.Glow <= 0 {
 			continue
 		}
-		at := [3]float64{o.X, o.Y, o.Z}
-		if was, ok := p.was[o.ID]; ok {
-			at = p.between(was, at)
-		}
+		at := p.shotAt(&o)
 		c := rgb(o.Color, 255)
 		if x, y := p.cam.project(at[0], at[1], at[2]); on(x, y, o.Glow*s) {
 			m.shine(dst, x, y, o.Glow*s, float32(c.R)/255*0.8, float32(c.G)/255*0.8, float32(c.B)/255*0.8)

@@ -1,0 +1,48 @@
+//kage:unit pixels
+
+package main
+
+// What moves in the view through the player's eyes: voxels in flight, and the
+// glow of fires and blasts. Each comes as a rectangle on the screen that has
+// room for it; custom is its middle, from the eye, and half its size. color is
+// a voxel's with alpha 1, a glow's with alpha 0. Image 0 is what eye.kage drew,
+// whose alpha tells how far away the land is there.
+
+var Ahead vec3
+var Right vec3
+var Up vec3
+var Far float
+
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	p := dst.xy - imageDstOrigin()
+	at := p/imageDstSize()*2 - 1
+	dir := normalize(Ahead + Right*at.x - Up*at.y)
+	dir += (1 - step(vec3(0.00001), abs(dir))) * 0.00002
+	a := imageSrc0UnsafeAt(floor(p) + 0.5 + imageSrc0Origin()).a
+	land := a * a * Far
+	c, r := custom.xyz, custom.w
+
+	if color.a < 0.5 {
+		miss := length(c-dir*max(0, dot(c, dir))) / r
+		k := max(0, 1-miss)
+		k *= k * clamp((land-length(c))/r+1, 0, 1) * (1 - smoothstep(0.6, 1, length(c)/Far))
+		return vec4(color.rgb*k, 0) // added to what is there
+	}
+	inv := 1 / dir
+	one, two := (c-r)*inv, (c+r)*inv
+	in, out := min(one, two), max(one, two)
+	t := max(in.x, max(in.y, in.z))
+	if t < 0.05 || t > min(out.x, min(out.y, out.z)) || t > land+0.5 {
+		return vec4(0)
+	}
+	light := 0.95 // the top; from the sun's side or not, as in eye.kage
+	if t == in.x {
+		light = mix(0.85, 0.6, step(dir.x, 0))
+	} else if t == in.y {
+		light = mix(0.78, 0.55, step(dir.y, 0))
+	} else if dir.z > 0 {
+		light = 0.5
+	}
+	sky := mix(vec3(0.74, 0.80, 0.86), vec3(0.36, 0.54, 0.78), clamp(dir.z*1.6, 0, 1))
+	return vec4(mix(color.rgb*light, sky, smoothstep(0.6, 1, t/Far)), 1)
+}

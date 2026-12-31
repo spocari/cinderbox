@@ -536,38 +536,42 @@ func (t *terrain) layer(p *patch, s *slot, z int) bool {
 	return any
 }
 
-// glows gathers what shines in a chunk into a few lights.
 func (t *terrain) glows(p *patch) {
+	p.glows = t.shining(p.c, p.low, min(p.high, t.cut-1), p.glows[:0])
+}
+
+// shining gathers what shines in some layers of a chunk into a few lights.
+func (t *terrain) shining(c *sim.Chunk, low, high int, into []glow) []glow {
 	const cell = 8
 	var sum [tile / cell * tile / cell * sim.Height / cell]glow
-	for z := p.low; z <= min(p.high, t.cut-1); z++ {
+	for z := low; z <= high; z++ {
 		for y := range tile {
-			for x, v := range p.c.Row(y, z) {
+			for x, v := range c.Row(y, z) {
 				k := &t.mats[v.Mat()%sim.MaxMaterials]
-				if k.glow < 60 || z+1 < sim.Height && t.opaque[voxel(p.c, x, y, z+1)] {
+				if k.glow < 60 || z+1 < sim.Height && t.opaque[voxel(c, x, y, z+1)] {
 					continue
 				}
 				g := &sum[x/cell+tile/cell*(y/cell+tile/cell*(z/cell))]
-				c := &k.col[0]
+				col := &k.col[0]
 				f := float32(k.glow) / 255
 				g.x += float64(x)
 				g.y += float64(y)
 				g.z += float64(z)
-				g.r += float32(c[0]) / 255 * f
-				g.g += float32(c[1]) / 255 * f
-				g.b += float32(c[2]) / 255 * f
+				g.r += float32(col[0]) / 255 * f
+				g.g += float32(col[1]) / 255 * f
+				g.b += float32(col[2]) / 255 * f
 				g.n++
 			}
 		}
 	}
-	p.glows = p.glows[:0]
-	bx, by := float64(p.c.X*tile), float64(p.c.Y*tile)
+	bx, by := float64(c.X*tile), float64(c.Y*tile)
 	for _, g := range sum {
 		if g.n > 0 {
 			n := float64(g.n)
-			p.glows = append(p.glows, glow{bx + g.x/n + 0.5, by + g.y/n + 0.5, g.z / n, g.r / g.n, g.g / g.n, g.b / g.n, g.n})
+			into = append(into, glow{bx + g.x/n + 0.5, by + g.y/n + 0.5, g.z / n, g.r / g.n, g.g / g.n, g.b / g.n, g.n})
 		}
 	}
+	return into
 }
 
 // drawLayer draws one layer of the chunks given.

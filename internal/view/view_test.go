@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -485,6 +486,127 @@ func TestPickWorldFromList(t *testing.T) {
 	press(m.doc.ByID("start"))
 	if a.play == nil || a.play.g.Meta.World != want {
 		t.Fatalf("Start didn't start %s", want)
+	}
+}
+
+// What the graphics card has of the land for the view through the player's eyes
+// follows the world, and the other view hears of changes made meanwhile.
+func TestEyesFollowTheWorld(t *testing.T) {
+	dst := ebiten.NewImage(640, 360)
+	a := app(t, "Proving ground")
+	p := a.play
+	p.peek(true)
+	if !p.eyes() {
+		t.Fatal(a.notes)
+	}
+	a.Draw(dst) // before anything was sent
+	w, e := p.scene.World(), p.eye
+	some := func(x, y, z int) bool {
+		s := &e.slots[(y>>5&15)*16+x>>5&15]
+		return s.c == w.Chunk(sim.ChunkOf(x, y)) && s.some[4*((y&31/8)*8+x&31/8+z/32*4)+z/8%4] != 0
+	}
+	send := func(x float64) { e.send(w, p.land, x, 0, time.Minute) }
+	send(0)
+	if !some(3, 3, 0) || some(3, 3, 60) {
+		t.Fatal("the ground should be there, and nothing in the sky")
+	}
+	for i := range w.Rules.Materials {
+		if m := &w.Rules.Materials[i]; (m.Kind == sim.Empty) != (e.number[i][0] == 0) {
+			t.Errorf("%s has number %d in the palette", m.Name, e.number[i][0])
+		}
+	}
+	stone := sim.Mat(slices.IndexFunc(w.Rules.Materials, func(m sim.Material) bool { return m.Name == "stone" }))
+	q := p.land.patches[sim.ChunkOf(3, 3)]
+	q.stale = 0
+	w.Set(3, 3, 60, stone)
+	send(0)
+	if !some(3, 3, 60) || q.stale>>60&1 == 0 {
+		t.Error("a new voxel in the sky wasn't noticed by both views")
+	}
+	w.Set(3, 3, 60, sim.Air)
+	send(0)
+	if some(3, 3, 60) {
+		t.Error("a voxel taken away is still there")
+	}
+	send(16 * tile) // the same places in the texture, for land that isn't loaded
+	for i := range e.slots {
+		if s := &e.slots[i]; s.c == nil && s.some != [len(s.some)]byte{} {
+			t.Fatal("land out of range is still shown")
+		}
+	}
+	a.reload()
+	if a.play.eyes() {
+		t.Error("reading the rules again should go back to the usual view")
+	}
+	a.Draw(dst)
+}
+
+// What the player looks at in first person is what is aimed at, and is in the
+// middle of the picture. Spells are cast there, and can be drawn.
+func TestCastThroughTheEyes(t *testing.T) {
+	dst := ebiten.NewImage(640, 360)
+	a := app(t, "Proving ground")
+	p := a.play
+	p.peek(true)
+	w := p.scene.World()
+	kind := func(k sim.Kind) sim.Mat {
+		return sim.Mat(slices.IndexFunc(w.Rules.Materials, func(m sim.Material) bool { return m.Kind == k && m.Alpha > 0 }))
+	}
+	eye := p.sight(p.turn, 0).at
+	for _, turn := range []float64{0, 1, 2.5, 4} {
+		p.turn, p.eye.pitch = turn, -0.1
+		s := p.sight(turn, -0.1)
+		var far [3]int
+		for i := range far {
+			far[i] = int(math.Floor(eye[i] + 20*s.ahead[i]))
+		}
+		was := w.Get(far[0], far[1], far[2]).Mat()
+		w.Set(far[0], far[1], far[2], kind(sim.Solid))
+		at, ok := p.gaze()
+		if want := [3]float64{float64(far[0]) + 0.5, float64(far[1]) + 0.5, float64(far[2]) + 0.5}; !ok || at != want {
+			t.Errorf("turned %v: aimed at %v, %v, not %v", turn, at, ok, want)
+		}
+		if x, y, d := s.project(at[0], at[1], at[2]); math.Abs(x-320) > 20 || math.Abs(y-180) > 20 || d < 18 || d > 22 {
+			t.Errorf("turned %v: what is aimed at is at %v, %v, %v ahead", turn, x, y, d)
+		}
+		w.Set(int(math.Floor(eye[0])), int(math.Floor(eye[1])), int(math.Floor(eye[2])), kind(sim.Liquid))
+		if in, _ := p.gaze(); in != at {
+			t.Errorf("turned %v: under water it aims at %v, not %v", turn, in, at)
+		}
+		w.Set(int(math.Floor(eye[0])), int(math.Floor(eye[1])), int(math.Floor(eye[2])), sim.Air)
+		w.Set(far[0], far[1], far[2], was)
+	}
+	p.eye.pitch = 1.2
+	if _, ok := p.gaze(); ok {
+		t.Error("there is nothing in the sky to aim at")
+	}
+	p.eye.pitch = -0.3
+	p.aim, p.aimed = p.gaze()
+	p.g.Step(map[uint8]game.Input{p.me: {Pick: spellOf(a.engine, "Fireball"), Aim: p.aim, Cast: true}})
+	p.follow()
+	if len(p.scene.Shots()) == 0 {
+		t.Fatal("no fireball")
+	}
+	a.Draw(dst)
+	if len(p.eye.cubes) < 20 || len(p.eye.lamps) == 0 {
+		t.Errorf("the fireball is %d voxels and %d lights", len(p.eye.cubes), len(p.eye.lamps))
+	}
+	hit := false
+	for range 90 {
+		p.g.Step(map[uint8]game.Input{p.me: {}})
+		p.follow()
+		p.events()
+		p.eye.send(w, p.land, p.to[0], p.to[1], time.Minute)
+		a.Draw(dst)
+		hit = hit || len(p.scene.Flying()) > 0
+	}
+	if !hit {
+		t.Error("the fireball threw nothing about")
+	}
+	for name, s := range a.models.sprites {
+		if len(p.eye.modelBits(s)) == 0 {
+			t.Errorf("nothing of the model %s can be seen", name)
+		}
 	}
 }
 
