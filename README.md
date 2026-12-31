@@ -73,6 +73,9 @@ The menu's `Mode` is for new worlds; a world keeps the one it was made with.
 
 ## Worlds
 
+For a new world, choose its kind from the menu's drop-down list (a click, or up
+and down arrows and Enter once it is open), then press `Start`.
+
 - **Wildlands**: meadows, pine forests, mountains and deserts, wherever chance puts
   them. Lumber camps are in the forests, towns of clay and lost temples in the
   deserts.

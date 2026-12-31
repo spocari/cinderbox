@@ -442,6 +442,52 @@ func TestMenuFitsTheScreen(t *testing.T) {
 	}
 }
 
+// A new world's kind is picked from a list that opens over the page, wholly
+// on the screen, and is started by its own button.
+func TestPickWorldFromList(t *testing.T) {
+	a := app(t, "")
+	m := a.menu
+	press := func(e *ui.Element) {
+		t.Helper()
+		m.lay(-1, -1)
+		p := e.Rect.Min.Add(e.Rect.Size().Div(2))
+		if at := m.doc.At(p.X, p.Y); at == nil || at.Closest("data-act") != e {
+			t.Fatalf("%q can't be clicked at %v", e.Attr("data-arg"), p)
+		}
+		m.click(p.X, p.Y)
+		m.texts()
+	}
+	kind, list := m.doc.ByID("kind"), m.doc.ByID("kinds")
+	for _, size := range [][2]int{{1280, 720}, {800, 1200}, {640, 360}, {640, 250}} {
+		a.Layout(size[0], size[1])
+		for i, w := range a.engine.Worlds {
+			press(kind)
+			m.lay(-1, -1)
+			if r := list.Rect; !m.open || r.Min.Y < 0 || r.Max.Y > a.h {
+				t.Fatalf("%v: open %v, the list is at %v of %d", size, m.open, r, a.h)
+			}
+			m.doc.ScrollIntoView(list.Children[i])
+			press(list.Children[i])
+			if m.open || m.doc.ByID("kindname").Text != w.Name {
+				t.Fatalf("%v: %q shown after picking %q, open %v", size, m.doc.ByID("kindname").Text, w.Name, m.open)
+			}
+		}
+	}
+	press(kind)
+	m.lay(-1, -1)
+	m.click(1, 1) // beside the list: closes it, nothing else
+	if m.open || a.play != nil {
+		t.Fatal("a click beside the list should only close it")
+	}
+	m.step(-len(a.engine.Worlds))
+	m.step(1)
+	want := a.engine.Worlds[1].Name
+	press(m.doc.ByID("start"))
+	if a.play == nil || a.play.g.Meta.World != want {
+		t.Fatalf("Start didn't start %s", want)
+	}
+}
+
 func TestDestructionMode(t *testing.T) {
 	a := app(t, "")
 	a.opt.Mode = game.Destruction
