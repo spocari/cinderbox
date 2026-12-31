@@ -89,8 +89,8 @@ func (m *models) slab(dst *ebiten.Image, cam *camera, s *ebistack.Sprite, x, y, 
 
 // quad is one voxel in flight, on the screen.
 type quad struct {
-	x, y    float32
-	r, g, b float32
+	x, y      float32
+	top, side [3]float32
 }
 
 func (m *models) quads(dst *ebiten.Image, cam *camera, qs []quad) {
@@ -98,6 +98,7 @@ func (m *models) quads(dst *ebiten.Image, cam *camera, qs []quad) {
 		return
 	}
 	w, h := float32(cam.scale*0.6), float32(cam.scale*0.45*(cam.squash+cam.rise))
+	mid := h * float32(2*cam.squash/(cam.squash+cam.rise)-1) // where the top ends and the sides begin
 	m.v, m.ix = m.v[:0], m.ix[:0]
 	flush := func() {
 		if len(m.ix) > 0 {
@@ -109,15 +110,16 @@ func (m *models) quads(dst *ebiten.Image, cam *camera, qs []quad) {
 		if len(m.v) > 60000 {
 			flush()
 		}
-		n := uint16(len(m.v))
-		for i, c := range [4][2]float32{{-w, -h}, {w, -h}, {-w, h}, {w, h}} {
-			k := float32(1)
-			if i > 1 {
-				k = 0.72
+		for _, f := range [2]struct {
+			from, to float32
+			c        [3]float32
+		}{{-h, mid, q.top}, {mid, h, q.side}} {
+			n := uint16(len(m.v))
+			for _, c := range [4][2]float32{{-w, f.from}, {w, f.from}, {-w, f.to}, {w, f.to}} {
+				m.v = append(m.v, ebiten.Vertex{DstX: q.x + c[0], DstY: q.y + c[1], SrcX: 1, SrcY: 1, ColorR: f.c[0], ColorG: f.c[1], ColorB: f.c[2], ColorA: 1})
 			}
-			m.v = append(m.v, ebiten.Vertex{DstX: q.x + c[0], DstY: q.y + c[1], SrcX: 1, SrcY: 1, ColorR: q.r * k, ColorG: q.g * k, ColorB: q.b * k, ColorA: 1})
+			m.ix = append(m.ix, n, n+1, n+2, n+1, n+2, n+3)
 		}
-		m.ix = append(m.ix, n, n+1, n+2, n+1, n+2, n+3)
 	}
 	flush()
 }
@@ -136,8 +138,12 @@ func (p *play) sort() {
 	for z := range p.quads {
 		p.quads[z] = p.quads[z][:0]
 	}
-	mats := &p.land.mats
-	for _, d := range p.scene.Flying() {
+	all := p.scene.Flying()
+	tones := p.aloft.light(p.land, all)
+	of := func(c [3]int32) [3]float32 {
+		return [3]float32{float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255}
+	}
+	for i, d := range all {
 		z := int(d.Z >> 16)
 		if z < 0 || z >= p.land.cut {
 			continue
@@ -146,8 +152,7 @@ func (p *play) sort() {
 		if x < -8 || y < -8 || x > float64(p.cam.w)+8 || y > float64(p.cam.h)+8 {
 			continue
 		}
-		c := &mats[d.Cell.Mat()%sim.MaxMaterials].col[d.Cell.Tint()&15]
-		p.quads[min(z, sim.Height-1)] = append(p.quads[min(z, sim.Height-1)], quad{float32(x), float32(y), float32(c[0]) / 255, float32(c[1]) / 255, float32(c[2]) / 255})
+		p.quads[min(z, sim.Height-1)] = append(p.quads[min(z, sim.Height-1)], quad{float32(x), float32(y), of(tones[i].top), of(tones[i].side)})
 	}
 }
 
@@ -229,10 +234,10 @@ func (p *play) drawLight(dst *ebiten.Image) {
 	on := func(x, y, r float64) bool {
 		return x+r > 0 && y+r > 0 && x-r < float64(p.cam.w) && y-r < float64(p.cam.h)
 	}
-	for _, q := range p.parts {
+	glows := func(all []glow) {
 		// Many lights in one place would add up to a white blot.
-		dim := min(1, float32(26)/float32(max(1, len(q.glows))))
-		for _, g := range q.glows {
+		dim := min(1, float32(26)/float32(max(1, len(all))))
+		for _, g := range all {
 			x, y := p.cam.project(g.x, g.y, g.z)
 			k := min(1, 0.1+g.n/60)
 			r := (7 + 9*float64(k)) * s
@@ -242,6 +247,10 @@ func (p *play) drawLight(dst *ebiten.Image) {
 			}
 		}
 	}
+	for _, q := range p.parts {
+		glows(q.glows)
+	}
+	glows(p.aloft.glows)
 	for _, o := range p.scene.Shots() {
 		if o.Glow <= 0 {
 			continue

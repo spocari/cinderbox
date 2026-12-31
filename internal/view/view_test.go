@@ -541,6 +541,64 @@ func TestEyesFollowTheWorld(t *testing.T) {
 	a.Draw(dst)
 }
 
+// A piece of a building that comes loose looks as it did when it stood: its
+// voxels have the colours they had as land.
+func TestFallingPiecesKeepTheirLight(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	w := p.scene.World()
+	stone := sim.Mat(slices.IndexFunc(w.Rules.Materials, func(m sim.Material) bool { return m.Name == "stone" }))
+	// A house without a floor, in the air, with a wall inside.
+	in := func(x, y, z int) bool {
+		return x >= 4 && x < 16 && y >= 4 && y < 14 && z >= 45 && z < 58 && (x == 4 || x == 15 || y == 4 || y == 13 || z == 57 || x == 9)
+	}
+	var all []sim.Debris
+	for z := 45; z < 58; z++ {
+		for y := range tile {
+			for x := range tile {
+				if in(x, y, z) {
+					w.Set(x, y, z, stone)
+					all = append(all, sim.Debris{X: int64(x)<<16 + 1<<15, Y: int64(y)<<16 + 1<<15, Z: int64(z)<<16 + 1<<15, Cell: w.Get(x, y, z)})
+				}
+			}
+		}
+	}
+	p.look(time.Minute)
+	q := p.land.patches[sim.ChunkOf(4, 4)]
+	was := map[int][2][3]byte{}
+	for i, d := range all {
+		x, y, z := int(d.X>>16), int(d.Y>>16), int(d.Z>>16)
+		l := z % secLayers
+		at := 4 * ((l/4*tile+y)*slotW + l%4*2*tile + x)
+		pix := q.slots[z/secLayers].pix
+		if pix[at+3] != 0 { // else it is inside
+			was[i] = [2][3]byte{[3]byte(pix[at:]), [3]byte(pix[at+4*tile:])}
+		}
+	}
+	for _, d := range all {
+		w.Set(int(d.X>>16), int(d.Y>>16), int(d.Z>>16), sim.Air)
+	}
+	p.look(time.Minute)
+	lights, bad := map[[3]byte]bool{}, 0
+	for i, c := range p.aloft.light(p.land, all) {
+		if o, ok := was[i]; ok {
+			lights[o[0]] = true
+			for k := range 3 {
+				if int32(o[0][k]) != c.side[k] || int32(o[1][k]) != c.top[k] {
+					bad++
+					break
+				}
+			}
+		}
+	}
+	if len(was) < 400 || len(lights) < 8 {
+		t.Fatalf("only %d voxels in %d colours to compare", len(was), len(lights))
+	}
+	if bad > 0 {
+		t.Errorf("%d of %d voxels changed colour as they came loose", bad, len(was))
+	}
+}
+
 // What the player looks at in first person is what is aimed at, and is in the
 // middle of the picture. Spells are cast there, and can be drawn.
 func TestCastThroughTheEyes(t *testing.T) {

@@ -265,6 +265,7 @@ type play struct {
 	simMS   float64
 	drawMS  float64
 	quads   [sim.Height][]quad
+	aloft   aloft
 	first   bool
 	click   bool // the button went down since the last step
 }

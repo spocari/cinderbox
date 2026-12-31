@@ -443,13 +443,39 @@ func (s *slot) upload() {
 	s.dirty = 0
 }
 
+// sideLight is how light a voxel's sides are, by which of them are covered:
+// lighter towards the sun, which stands behind (-x, -y).
+func sideLight(e, w, n, o bool) int32 {
+	sunny, away := !w || !o, !e || !n
+	switch {
+	case sunny && away:
+		return 196
+	case sunny:
+		return 218
+	case away:
+		return 154
+	}
+	return 172
+}
+
+// daylight is the light's colour, in the sun or out of it.
+func daylight(dark bool) [3]int32 {
+	if dark {
+		return [3]int32{150, 160, 186}
+	}
+	return [3]int32{256, 252, 244}
+}
+
+// height is how light a layer is: higher is a little lighter.
+func height(z int) int32 { return 236 + int32(min(max(z, 0), sim.Height-1))*40/sim.Height }
+
 // layer paints both slices of one layer and reports whether there is
 // anything to see in it.
 func (t *terrain) layer(p *patch, s *slot, z int) bool {
 	l := z % secLayers
 	at := 4 * (l/4*tile*slotW + l%4*2*tile)
 	any := false
-	up := 236 + int32(z)*40/sim.Height // higher is a little lighter
+	up := height(z)
 	for y := range tile {
 		row := p.c.Row(y, z)
 		var over []sim.Cell
@@ -488,19 +514,7 @@ func (t *terrain) layer(p *patch, s *slot, z int) bool {
 				alpha = 256
 			}
 
-			// The sides: lighter towards the sun, which stands behind
-			// (-x, -y).
-			sideL := int32(172)
-			if !w || !o {
-				sideL = 218
-			}
-			if !e || !n {
-				if sideL == 218 {
-					sideL = 196
-				} else {
-					sideL = 154
-				}
-			}
+			sideL := sideLight(e, w, n, o)
 			topL := int32(256)
 			if covered {
 				topL = sideL + 10
@@ -512,10 +526,7 @@ func (t *terrain) layer(p *patch, s *slot, z int) bool {
 					}
 				}
 			}
-			tint := [3]int32{256, 252, 244}
-			if z < int(p.shade[y*tile+x]) {
-				tint = [3]int32{150, 160, 186}
-			}
+			tint := daylight(z < int(p.shade[y*tile+x]))
 			for q := range 3 {
 				c := col[q]
 				lt := tint[q] * up >> 8

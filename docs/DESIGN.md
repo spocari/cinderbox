@@ -198,6 +198,11 @@ Players are drawn among the layers, so what stands before them covers them. The
 covered part shows as an outline: for each few pixels of it, a line towards the
 camera is followed through the voxels (0.4 ms a player).
 
+Debris and falling pieces are single voxels to the view. Each frame a hash table
+of their places tells which sides of each are covered and what shades it, so they
+have the light, the shadows and the glow they had as land
+(`internal/view/aloft.go`). They cast shadows on each other, not on the land.
+
 What can't be seen isn't drawn: buried voxels, layers below the lowest ground
 in a chunk, chunks off screen. Shadows come from a low sun and the height of
 the ground. A cut height hides the layers above it.
