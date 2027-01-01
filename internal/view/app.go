@@ -266,6 +266,8 @@ type play struct {
 	drawMS  float64
 	quads   [sim.Height][]quad
 	aloft   aloft
+	spots   []spot // the players' shadows
+	marks   []spot // and the places below those in the air
 	first   bool
 	click   bool // the button went down since the last step
 }
@@ -612,12 +614,15 @@ func (p *play) drawLand(dst *ebiten.Image) {
 	p.cam.w += 2 * int(p.shake*math.Sin(t1*1.9))
 	p.cam.h += 2 * int(p.shake*0.7*math.Sin(t1*2.7+1))
 	p.sort()
+	p.findShadows()
 	for z := range sim.Height {
 		p.land.drawLayer(dst, &p.cam, p.parts, z)
+		p.drawShadows(dst, z)
 		p.a.models.quads(dst, &p.cam, p.quads[z])
 		p.drawThings(dst, z)
 	}
 	p.drawLight(dst)
+	p.drawMarks(dst)
 	p.drawOutlines(dst)
 	p.drawAim(dst)
 	p.drawGains(dst, func(x, y, z float64) (float64, float64, bool) {

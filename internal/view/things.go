@@ -274,16 +274,5 @@ func (p *play) drawAim(dst *ebiten.Image) {
 	if !p.aimed {
 		return
 	}
-	x, y, z := math.Floor(p.aim[0]), math.Floor(p.aim[1]), math.Floor(p.aim[2])+1
-	c := color.NRGBA{255, 255, 255, 150}
-	const r = 1
-	var px, py [4]float32
-	for i, d := range [4][2]float64{{-r, -r}, {r + 1, -r}, {r + 1, r + 1}, {-r, r + 1}} {
-		u, v := p.cam.project(x+d[0], y+d[1], z)
-		px[i], py[i] = float32(u), float32(v)
-	}
-	for i := range 4 {
-		j := (i + 1) % 4
-		vector.StrokeLine(dst, px[i], py[i], px[j], py[j], 1, c, false)
-	}
+	p.square(dst, int(math.Floor(p.aim[0])), int(math.Floor(p.aim[1])), int(math.Floor(p.aim[2])), color.NRGBA{255, 255, 255, 150})
 }

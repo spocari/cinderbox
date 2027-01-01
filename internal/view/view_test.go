@@ -541,6 +541,63 @@ func TestEyesFollowTheWorld(t *testing.T) {
 	a.Draw(dst)
 }
 
+// The shadow lies straight below the player on whatever is there, and has a mark
+// in the air, a bright one when something hides it.
+func TestShadowShowsWhatIsBelow(t *testing.T) {
+	a := app(t, "Proving ground")
+	p := a.play
+	w := p.scene.World()
+	for y := -30; y <= 30; y++ {
+		for x := -30; x <= 30; x++ {
+			for z := 17; z < sim.Height; z++ {
+				w.Set(x, y, z, sim.Air)
+			}
+		}
+	}
+	p.cam.angle, p.cam.pitch = 0, pitch0 // what is at +y is in front
+	p.cam.set(a.w, a.h)
+	at := func(foot float64) map[[2]int]int {
+		p.to = [3]float64{0.5, 0.5, foot}
+		p.from = p.to
+		p.look(time.Minute)
+		p.findShadows()
+		out := map[[2]int]int{}
+		for _, s := range p.spots {
+			out[[2]int{s.x, s.y}] = s.z
+		}
+		return out
+	}
+	for _, foot := range []float64{17, 30, 55, 90} {
+		s := at(foot)
+		if len(s) < 9 || s[[2]int{0, 0}] != 16 || s[[2]int{2, 0}] != 16 {
+			t.Errorf("feet at %v: the shadow is on %v", foot, s)
+		}
+	}
+	if at(17); len(p.marks) != 0 {
+		t.Error("on the ground it needs no mark")
+	}
+	if at(40); len(p.marks) != 1 || p.marks[0].a == 1 || p.marks[0].z != 16 {
+		t.Errorf("in the open the marks are %v", p.marks)
+	}
+	w.Set(1, 0, 20, sim.Bedrock) // it lies on what is highest, but not above the feet
+	if s := at(40); s[[2]int{1, 0}] != 20 || s[[2]int{0, 0}] != 16 {
+		t.Errorf("over a step the shadow is on %v", s)
+	}
+	if s := at(19); s[[2]int{1, 0}] != 16 {
+		t.Errorf("below a ledge the shadow is on %v", s)
+	}
+	w.Set(1, 0, 20, sim.Air)
+	for x := -10; x <= 10; x++ {
+		for z := 17; z < 30; z++ {
+			w.Set(x, 6, z, sim.Bedrock)
+		}
+	}
+	if at(40); len(p.marks) != 1 || p.marks[0].a != 1 {
+		t.Errorf("behind a wall the marks are %v", p.marks)
+	}
+	a.Draw(ebiten.NewImage(640, 360))
+}
+
 // A piece of a building that comes loose looks as it did when it stood: its
 // voxels have the colours they had as land.
 func TestFallingPiecesKeepTheirLight(t *testing.T) {

@@ -55,6 +55,9 @@ database.
 | Menu, full screen | Esc, F11 |
 | Scroll the kept worlds in the menu | wheel, up and down arrows, or drag the scrollbar |
 
+The round shadow under the wizard, and in the air the yellow square around it, show
+what you are over. The square brightens when something hides the place.
+
 Destroying buildings gives points. They float up in gold where they were made;
 the world's total is in the upper right corner. The wizard cackles when a town
 is destroyed, and laughs like a maniac when a wizard's tower is.

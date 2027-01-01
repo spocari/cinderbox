@@ -198,6 +198,10 @@ Players are drawn among the layers, so what stands before them covers them. The
 covered part shows as an outline: for each few pixels of it, a line towards the
 camera is followed through the voxels (0.4 ms a player).
 
+A round shadow straight below each player, on whatever voxel tops are there, shows
+what they are over. While they are in the air a yellow square marks the place too,
+over everything, brighter if something stands before it.
+
 Debris and falling pieces are single voxels to the view. Each frame a hash table
 of their places tells which sides of each are covered and what shades it, so they
 have the light, the shadows and the glow they had as land
